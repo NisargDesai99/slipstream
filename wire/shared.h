@@ -1,0 +1,28 @@
+#ifndef SLIPSTREAM_WIRE_SHARED_H
+#define SLIPSTREAM_WIRE_SHARED_H
+
+#include <cstddef>
+#include <cstdint>
+
+namespace shared {
+
+enum class MessageType : uint8_t {
+  Quote = 1,
+  Trade = 2,
+  Heartbeat = 3,
+  SessionControl = 4,
+};
+
+inline constexpr std::size_t kFrameHeaderSize = 4;
+inline constexpr std::uint8_t kVersion = 1;
+
+// NOTE: May be necessary for decode, but might be inferrable during an encode
+struct FrameHeader {
+  std::uint16_t body_len;
+  std::uint8_t message_type;
+  std::uint8_t version;
+};
+
+}  // namespace shared
+
+#endif  // SLIPSTREAM_WIRE_SHARED_H
