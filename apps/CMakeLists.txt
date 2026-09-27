@@ -1,0 +1,24 @@
+add_executable(slipstream
+  slipstream_main.cc
+)
+
+add_executable(market_data_client
+  market_data_client_main.cc
+)
+
+add_executable(order_entry_client
+  order_entry_client_main.cc
+)
+
+target_link_libraries(slipstream
+  PRIVATE Slipstream::codec
+)
+
+target_link_libraries(market_data_client
+  PRIVATE Slipstream::codec
+)
+
+target_link_libraries(order_entry_client
+  PRIVATE Slipstream::codec
+)
+
