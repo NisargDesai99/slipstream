@@ -11,6 +11,7 @@ namespace slipstream::encoder {
 
 enum class EncodeError {
   InvalidDestinationSize,
+  NotImplemented,
 };
 
 // struct EncodeError {
