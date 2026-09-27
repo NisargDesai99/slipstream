@@ -1,11 +1,11 @@
 #ifndef SLIPSTREAM_WIRE_MARKET_DATA_H
 #define SLIPSTREAM_WIRE_MARKET_DATA_H
 
+#include <slipstream/wire/shared.h>
+
 #include <array>
 #include <cstddef>
 #include <variant>
-
-#include "shared.h"
 
 namespace slipstream::market_data {
 

@@ -1,6 +1,6 @@
-#include "encoder.h"
-
 #include <gtest/gtest.h>
+#include <slipstream/wire/encoder.h>
+#include <slipstream/wire/market_data.h>
 
 #include <array>
 #include <cstddef>
@@ -9,11 +9,13 @@
 #include <span>
 #include <string>
 
-#include "market_data.h"
-
 namespace slipstream::test {
 
 using encoder::EncodeError;
+using encoder::EncodeHeartbeat;
+using encoder::EncodeQuote;
+using encoder::EncodeSessionControl;
+using encoder::EncodeTrade;
 using market_data::MarketDataMessage;
 using market_data::Quote;
 
@@ -100,14 +102,12 @@ TEST_F(EncoderTest, EncodeQuoteTest) {
   };
 
   std::array<std::byte, expected.size()> out{};
-  Quote quote = {{'A', 'A', 'P', 'L'}, 1234, 10, 200, 300, 205};
-  const std::expected<size_t, EncodeError> result =
-      encoder::EncodeQuote(quote, out);
+  const Quote quote = {{'A', 'A', 'P', 'L'}, 1234, 10, 200, 300, 205};
+  const std::expected<size_t, EncodeError> result = EncodeQuote(quote, out);
 
   ASSERT_TRUE(result.has_value());
   EXPECT_EQ(*result, expected.size());
   EXPECT_EQ(out, expected);
 }
 
->>>>>>> 7328d05 (Implement quote encoding and add encoder tests)
 }  // namespace slipstream::test

@@ -1,7 +1,8 @@
-#include "encoder.h"
+#include <slipstream/wire/encoder.h>
 
 #include <cstddef>
 #include <cstring>
+#include <span>
 
 namespace slipstream::encoder {
 
