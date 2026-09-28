@@ -18,17 +18,21 @@ enum class EncodeError {
 //   EncodeErrorCode code;
 // };
 
-std::expected<std::size_t, EncodeError> EncodeQuote(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::Quote& quote, std::span<std::byte> destination);
 
-std::expected<std::size_t, EncodeError> EncodeTrade(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::Trade& trade, std::span<std::byte> destination);
 
-std::expected<std::size_t, EncodeError> EncodeHeartbeat(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::Heartbeat& trade, std::span<std::byte> destination);
 
-std::expected<std::size_t, EncodeError> EncodeSessionControl(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::SessionControl& trade, std::span<std::byte> destination);
+
+std::expected<std::size_t, EncodeError> Encode(
+    const market_data::MarketDataMessage& message,
+    std::span<std::byte> destination);
 
 }  // namespace slipstream::encoder
 

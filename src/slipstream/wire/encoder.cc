@@ -21,7 +21,7 @@ void WriteLittleEndian(Integer value, std::span<std::byte> destination,
 }
 }  // namespace
 
-std::expected<std::size_t, EncodeError> EncodeQuote(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::Quote& quote, std::span<std::byte> destination) {
   constexpr std::size_t kEncodedSize =
       shared::kFrameHeaderSize + market_data::Quote::kBodySize;
@@ -52,18 +52,24 @@ std::expected<std::size_t, EncodeError> EncodeQuote(
   return offset;
 }
 
-std::expected<std::size_t, EncodeError> EncodeTrade(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::Trade& trade, std::span<std::byte> destination) {
   return std::unexpected(EncodeError::NotImplemented);
 }
 
-std::expected<std::size_t, EncodeError> EncodeHeartbeat(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::Heartbeat& heartbeat, std::span<std::byte> destination) {
   return std::unexpected(EncodeError::NotImplemented);
 }
 
-std::expected<std::size_t, EncodeError> EncodeSessionControl(
+std::expected<std::size_t, EncodeError> Encode(
     const market_data::SessionControl& session_control,
+    std::span<std::byte> destination) {
+  return std::unexpected(EncodeError::NotImplemented);
+}
+
+std::expected<std::size_t, EncodeError> Encode(
+    const market_data::MarketDataMessage& message,
     std::span<std::byte> destination) {
   return std::unexpected(EncodeError::NotImplemented);
 }
