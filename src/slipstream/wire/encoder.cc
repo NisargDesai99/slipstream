@@ -7,10 +7,43 @@
 namespace slipstream::encoder {
 
 namespace {
+
+// TODO: see if this class can be used to make the encode functions simpler
+class Writer {
+ public:
+  explicit Writer(std::span<std::byte> destination)
+      : destination_{destination} {}
+
+  template <typename Integer>
+    requires std::is_integral_v<Integer>
+  void WriteLittleEndian(Integer value, std::span<std::byte> destination,
+                         std::size_t& offset) {
+    using Unsigned = std::make_unsigned_t<Integer>;
+    Unsigned bits = static_cast<Unsigned>(value);
+    for (std::size_t i{0}; i < sizeof(Integer); ++i) {
+      destination[offset++] =
+          static_cast<std::byte>(bits & static_cast<Unsigned>(0xff));
+      bits >>= 8;
+    }
+  }
+
+  // TODO: implement
+  void WriteBytes(std::span<const std::byte> bytes) {}
+
+  // TODO: implement
+  void WriteByte(std::byte byte) {}
+
+  [[nodiscard]] std::size_t size() const { return offset_; }
+
+ private:
+  std::span<std::byte> destination_;
+  std::size_t offset_{0};
+};
+
 template <typename Integer>
   requires std::is_integral_v<Integer>
 void WriteLittleEndian(Integer value, std::span<std::byte> destination,
-                       std::size_t offset) {
+                       std::size_t& offset) {
   using Unsigned = std::make_unsigned_t<Integer>;
   Unsigned bits = static_cast<Unsigned>(value);
   for (std::size_t i{0}; i < sizeof(Integer); ++i) {
@@ -19,6 +52,7 @@ void WriteLittleEndian(Integer value, std::span<std::byte> destination,
     bits >>= 8;
   }
 }
+
 }  // namespace
 
 std::expected<std::size_t, EncodeError> Encode(
@@ -30,7 +64,6 @@ std::expected<std::size_t, EncodeError> Encode(
   }
 
   std::size_t offset = 0;
-
   // handle frame header
   WriteLittleEndian(static_cast<std::uint16_t>(market_data::Quote::kBodySize),
                     destination, offset);
@@ -39,10 +72,10 @@ std::expected<std::size_t, EncodeError> Encode(
   destination[offset++] =
       static_cast<std::byte>(shared::kVersion);  // protocol version
 
+  // body
   std::memcpy(destination.data() + offset, quote.symbol.data(),
               quote.symbol.size());
   offset += quote.symbol.size();
-
   WriteLittleEndian(quote.ts_ns, destination, offset);
   WriteLittleEndian(quote.bid_qty, destination, offset);
   WriteLittleEndian(quote.bid_px, destination, offset);
@@ -54,24 +87,86 @@ std::expected<std::size_t, EncodeError> Encode(
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::Trade& trade, std::span<std::byte> destination) {
-  return std::unexpected(EncodeError::NotImplemented);
+  constexpr std::size_t kEncodedSize =
+      shared::kFrameHeaderSize + market_data::Trade::kBodySize;
+  if (destination.size() != kEncodedSize) {
+    return std::unexpected(EncodeError::InvalidDestinationSize);
+  }
+
+  std::size_t offset = 0;
+
+  // frame header
+  WriteLittleEndian(static_cast<std::uint16_t>(market_data::Trade::kBodySize),
+                    destination, offset);
+  destination[offset++] =
+      static_cast<std::byte>(market_data::Trade::kMessageType);
+  destination[offset++] = static_cast<std::byte>(shared::kVersion);
+
+  // body
+  std::memcpy(destination.data() + offset, trade.symbol.data(),
+              trade.symbol.size());
+  offset += trade.symbol.size();
+  WriteLittleEndian(trade.ts_ns, destination, offset);
+  WriteLittleEndian(trade.qty, destination, offset);
+  WriteLittleEndian(trade.px, destination, offset);
+  WriteLittleEndian(trade.aggressor, destination, offset);
+  WriteLittleEndian(trade.id, destination, offset);
+
+  return offset;
 }
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::Heartbeat& heartbeat, std::span<std::byte> destination) {
-  return std::unexpected(EncodeError::NotImplemented);
+  constexpr std::size_t kEncodedSize =
+      shared::kFrameHeaderSize + market_data::Heartbeat::kBodySize;
+  if (destination.size() != kEncodedSize) {
+    return std::unexpected(EncodeError::InvalidDestinationSize);
+  }
+
+  std::size_t offset = 0;
+
+  // frame header
+  WriteLittleEndian(market_data::Heartbeat::kBodySize, destination, offset);
+  destination[offset++] =
+      static_cast<std::byte>(market_data::Heartbeat::kMessageType);
+  destination[offset++] = static_cast<std::byte>(shared::kVersion);
+
+  // body
+  WriteLittleEndian(heartbeat.ts_ns, destination, offset);
+
+  return offset;
 }
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::SessionControl& session_control,
     std::span<std::byte> destination) {
-  return std::unexpected(EncodeError::NotImplemented);
+  constexpr std::size_t kEncodedSize =
+      shared::kFrameHeaderSize + market_data::SessionControl::kBodySize;
+  if (destination.size() != kEncodedSize) {
+    return std::unexpected(EncodeError::InvalidDestinationSize);
+  }
+
+  std::size_t offset = 0;
+
+  // handle frame header
+  WriteLittleEndian(market_data::SessionControl::kBodySize, destination,
+                    offset);
+  destination[offset++] =
+      static_cast<std::byte>(market_data::SessionControl::kMessageType);
+  destination[offset++] = static_cast<std::byte>(shared::kVersion);
+
+  // body
+  WriteLittleEndian(session_control.ts_ns, destination, offset);
+  destination[offset++] = static_cast<std::byte>(session_control.state);
+
+  return offset;
 }
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::MarketDataMessage& message,
     std::span<std::byte> destination) {
-  return std::unexpected(EncodeError::NotImplemented);
+  return std::visit(
+      [&](const auto& value) { return Encode(value, destination); }, message);
 }
 
 }  // namespace slipstream::encoder
