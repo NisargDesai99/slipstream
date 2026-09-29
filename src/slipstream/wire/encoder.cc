@@ -42,10 +42,10 @@ class Writer {
 
 template <typename Integer>
   requires std::is_integral_v<Integer>
-void WriteLittleEndian(Integer value, std::span<std::byte> destination,
+void WriteLittleEndian(Integer value, const std::span<std::byte> destination,
                        std::size_t& offset) {
   using Unsigned = std::make_unsigned_t<Integer>;
-  Unsigned bits = static_cast<Unsigned>(value);
+  auto bits = static_cast<Unsigned>(value);
   for (std::size_t i{0}; i < sizeof(Integer); ++i) {
     destination[offset++] =
         static_cast<std::byte>(bits & static_cast<Unsigned>(0xff));

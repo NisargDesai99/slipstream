@@ -9,7 +9,8 @@
 
 namespace slipstream::market_data {
 
-using Symbol = std::array<char, 12>;
+inline constexpr std::size_t kSymbolSize = 12;
+using Symbol = std::array<char, kSymbolSize>;
 
 struct Quote {
   Symbol symbol;

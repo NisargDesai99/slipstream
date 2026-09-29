@@ -1,9 +1,10 @@
 add_executable(slipstream_codec_tests
-    encoder_test.cc
+        encoder_test.cc
+        decoder_test.cc
 )
 
 target_link_libraries(slipstream_codec_tests
-    PRIVATE
+        PRIVATE
         Slipstream::codec
         GTest::gtest_main
 )
