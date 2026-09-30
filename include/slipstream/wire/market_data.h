@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <iostream>
 #include <variant>
 
 namespace slipstream::market_data {
@@ -58,6 +59,20 @@ struct SessionControl {
 };
 
 using MarketDataMessage = std::variant<Quote, Trade, Heartbeat, SessionControl>;
+
+std::ostream& operator<<(std::ostream& os, const Quote& quote) {
+  os << "symbol=";
+  for (const char& c : quote.symbol) {
+    if (c == '\0') break;
+    os << c;
+  }
+  os << " | timestamp=" << quote.ts_ns;
+  os << " | bid_qty=" << quote.bid_qty;
+  os << " | bid_px=" << quote.bid_px;
+  os << " | ask_qty=" << quote.ask_qty;
+  os << " ask_px=" << quote.ask_px;
+  return os;
+}
 
 }  // namespace slipstream::market_data
 
