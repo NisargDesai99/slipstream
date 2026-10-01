@@ -1,6 +1,6 @@
+#include <../../include/slipstream/market_data.h>
 #include <gtest/gtest.h>
 #include <slipstream/wire/decoder.h>
-#include <slipstream/wire/market_data.h>
 
 #include <cstddef>
 #include <expected>

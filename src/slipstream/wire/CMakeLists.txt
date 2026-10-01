@@ -1,12 +1,12 @@
-add_library(slipstream_codec
+add_library(slipstream_wire
         encoder.cc
         decoder.cc
 )
 
 add_library(
-        Slipstream::codec ALIAS slipstream_codec)
+        Slipstream::wire ALIAS slipstream_wire)
 
-target_include_directories(slipstream_codec
+target_include_directories(slipstream_wire
         PUBLIC
         "${PROJECT_SOURCE_DIR}/include"
 )

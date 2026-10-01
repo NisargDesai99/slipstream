@@ -1,5 +1,7 @@
 #include <slipstream/wire/decoder.h>
 
+#include <cstring>
+
 namespace slipstream::decoder {
 
 namespace {

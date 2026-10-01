@@ -41,7 +41,7 @@ struct Heartbeat {
   std::uint64_t ts_ns;
   static constexpr std::size_t kBodySize = 8;
   static constexpr shared::MessageType kMessageType =
-      shared ::MessageType::Heartbeat;
+      shared::MessageType::Heartbeat;
 };
 
 enum class SessionState : std::uint8_t {
@@ -60,7 +60,7 @@ struct SessionControl {
 
 using MarketDataMessage = std::variant<Quote, Trade, Heartbeat, SessionControl>;
 
-std::ostream& operator<<(std::ostream& os, const Quote& quote) {
+inline std::ostream& operator<<(std::ostream& os, const Quote& quote) {
   os << "symbol=";
   for (const char& c : quote.symbol) {
     if (c == '\0') break;
@@ -70,7 +70,21 @@ std::ostream& operator<<(std::ostream& os, const Quote& quote) {
   os << " | bid_qty=" << quote.bid_qty;
   os << " | bid_px=" << quote.bid_px;
   os << " | ask_qty=" << quote.ask_qty;
-  os << " ask_px=" << quote.ask_px;
+  os << " | ask_px=" << quote.ask_px;
+  return os;
+}
+
+inline std::ostream& operator<<(std::ostream& os, const Trade& trade) {
+  os << "symbol=";
+  for (const char& c : trade.symbol) {
+    if (c == '\0') break;
+    os << c;
+  }
+  os << " | timestamp=" << trade.ts_ns;
+  os << " | qty=" << trade.qty;
+  os << " | px=" << trade.px;
+  os << " | aggressor=" << trade.aggressor;
+  os << " | id=" << trade.id;
   return os;
 }
 

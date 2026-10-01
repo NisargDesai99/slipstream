@@ -1,19 +1,10 @@
 //
-// Created by Nisarg Desai on 9/29/26.
+// Created by starman on 9/30/26.
 //
 
-#ifndef SLIPSTREAM_REPLAY_CSV_READER_H
-#define SLIPSTREAM_REPLAY_CSV_READER_H
+#ifndef SLIPSTREAM_DEPRECATED_CSV_READER_H
+#define SLIPSTREAM_DEPRECATED_CSV_READER_H
 
-#include <array>
-#include <expected>
-#include <fstream>
-#include <iostream>
-#include <string>
-
-// TODO: standardize error codes
-
-namespace slipstream::replay {
 class CsvReader {
  public:
   explicit CsvReader(std::string_view filename) : filename_{filename} {
@@ -66,6 +57,5 @@ class CsvReader {
   std::string filename_;
   std::unique_ptr<std::ifstream> file_;
 };
-}  // namespace slipstream::replay
 
-#endif  // SLIPSTREAM_REPLAY_CSV_READER_H
+#endif  // SLIPSTREAM_DEPRECATED_CSV_READER_H
