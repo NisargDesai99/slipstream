@@ -1,6 +1,4 @@
-#include <../include/slipstream/wire/market_data.h>
-#include <../include/slipstream/wire/shared.h>
-#include <slipstream/wire/encoder.h>
+#include <slipstream/wire/market_data.h>
 
 #include <iostream>
 #include <memory>
@@ -8,7 +6,6 @@
 #include <sstream>
 #include <string>
 
-#include "../cmake-build-debug-coverage/_deps/csv_parser-src/include/internal/basic_csv_parser_simd.hpp"
 #include "replay/csv_wrapper.h"
 
 int main(int argc, char* argv[]) {
