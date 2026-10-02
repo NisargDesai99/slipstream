@@ -1,4 +1,6 @@
 #include <slipstream/codec/decoder.h>
+#include <slipstream/frame.h>
+#include <slipstream/types.h>
 
 #include <concepts>
 #include <cstddef>
@@ -76,7 +78,7 @@ std::expected<bool, DecodeError> DecodeFrameHeader(
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         market_data::Quote& quote_out) {
   constexpr std::size_t kExpectedQuoteSize =
-      frame::kFrameHeaderSize + market_data::Quote::kBodySize;
+      frame::kFrameHeaderSize + frame::kQuoteBodySize;
   if (bytes.size() != kExpectedQuoteSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -89,7 +91,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
     return std::unexpected(result.error());
   }
 
-  if (frame_header.body_len != market_data::Quote::kBodySize) {
+  if (frame_header.body_len != frame::kQuoteBodySize) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
   if (frame_header.message_type !=
@@ -102,7 +104,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
 
   // body
   const std::expected<std::span<const std::byte>, DecodeError> symbol =
-      ReadRawBytes(bytes, market_data::kSymbolSize, offset);
+      ReadRawBytes(bytes, kSymbolSize, offset);
   const std::expected<TimestampNs, DecodeError> ts_ns =
       ReadLittleEndian<TimestampNs>(bytes, offset);
   const std::expected<Quantity, DecodeError> bid_qty =
@@ -130,7 +132,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         market_data::Trade& trade_out) {
   constexpr std::size_t kExpectedTradeSize =
-      frame::kFrameHeaderSize + market_data::Trade::kBodySize;
+      frame::kFrameHeaderSize + frame::kTradeBodySize;
   if (bytes.size() != kExpectedTradeSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -149,7 +151,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
   }
   // body
   const std::expected<std::span<const std::byte>, DecodeError> symbol =
-      ReadRawBytes(bytes, market_data::kSymbolSize, offset);
+      ReadRawBytes(bytes, kSymbolSize, offset);
   const std::expected<TimestampNs, DecodeError> ts_ns =
       ReadLittleEndian<TimestampNs>(bytes, offset);
   const std::expected<Quantity, DecodeError> qty =
@@ -165,7 +167,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
     return std::unexpected(DecodeError::InvalidBody);
   }
 
-  if (*body_len != market_data::Trade::kBodySize) {
+  if (*body_len != frame::kTradeBodySize) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
 
@@ -190,7 +192,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         market_data::Heartbeat& heartbeat_out) {
   constexpr std::size_t kExpectedHeartbeatSize =
-      frame::kFrameHeaderSize + market_data::Heartbeat::kBodySize;
+      frame::kFrameHeaderSize + frame::kHeartbeatBodySize;
   if (bytes.size() != kExpectedHeartbeatSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -208,7 +210,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
       !version.has_value()) {
     return std::unexpected(DecodeError::InvalidFrameHeader);
   }
-  if (*body_len != market_data::Heartbeat::kBodySize) {
+  if (*body_len != frame::kHeartbeatBodySize) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
   if (*message_type !=
@@ -232,7 +234,7 @@ std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     market_data::SessionControl& session_control_out) {
   constexpr std::size_t kExpectedSessionControlSize =
-      frame::kFrameHeaderSize + market_data::SessionControl::kBodySize;
+      frame::kFrameHeaderSize + frame::kSessionControlBodySize;
   if (bytes.size() != kExpectedSessionControlSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -249,7 +251,7 @@ std::expected<bool, DecodeError> Decode(
       !version.has_value()) {
     return std::unexpected(DecodeError::InvalidFrameHeader);
   }
-  if (*body_len != market_data::SessionControl::kBodySize) {
+  if (*body_len != frame::kSessionControlBodySize) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
   if (*message_type !=
@@ -273,6 +275,95 @@ std::expected<bool, DecodeError> Decode(
   return true;
 }
 
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        order_entry::NewOrder& new_order_out) {
+  constexpr std::size_t kExpectedNewOrderSize =
+      frame::kFrameHeaderSize + frame::kSessionControlBodySize;
+  if (bytes.size() != kExpectedNewOrderSize) {
+    return std::unexpected(DecodeError::UnexpectedMessageSize);
+  }
+
+  std::size_t offset = 0;
+  // decode frame header
+  const std::expected<uint16_t, DecodeError> body_len =
+      ReadLittleEndian<uint16_t>(bytes, offset);
+  const std::expected<uint8_t, DecodeError> message_type =
+      ReadLittleEndian<uint8_t>(bytes, offset);
+  const std::expected<uint8_t, DecodeError> version =
+      ReadLittleEndian<uint8_t>(bytes, offset);
+  if (!body_len.has_value() || !message_type.has_value() ||
+      !version.has_value()) {
+    return std::unexpected(DecodeError::InvalidFrameHeader);
+  }
+  if (*body_len != frame::kNewOrderBodySize) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+  if (*message_type !=
+      static_cast<uint8_t>(order_entry::NewOrder::kMessageType)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+  if (*version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+
+  // body
+  const std::expected<std::uint64_t, DecodeError> client_order_id =
+      ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const std::expected<std::span<const std::byte>, DecodeError> symbol =
+      ReadRawBytes(bytes, kSymbolSize, offset);
+  const std::expected<std::span<const std::byte>, DecodeError> status_expected =
+      ReadRawBytes(bytes, 1, offset);
+  const std::expected<TimestampNs, DecodeError> ts_ns =
+      ReadLittleEndian<TimestampNs>(bytes, offset);
+  const std::expected<std::int64_t, DecodeError> trade_id =
+      ReadLittleEndian<std::int64_t>(bytes, offset);
+  const std::expected<std::span<const std::byte>, DecodeError> side_expected =
+      ReadRawBytes(bytes, 1, offset);
+  const std::expected<Quantity, DecodeError> qty =
+      ReadLittleEndian<Quantity>(bytes, offset);
+  const std::expected<Price, DecodeError> limit_px =
+      ReadLittleEndian<Price>(bytes, offset);
+
+  if (!client_order_id.has_value() || !symbol.has_value() ||
+      !status_expected.has_value() || !ts_ns.has_value() ||
+      !trade_id.has_value() || !side_expected.has_value() || !qty.has_value() ||
+      !limit_px.has_value()) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+
+  if (*body_len != frame::kNewOrderBodySize) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+
+  if (*message_type !=
+      static_cast<std::uint8_t>(market_data::Trade::kMessageType)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+
+  if (*version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+
+  const char side = std::to_integer<char>(side_expected->front());
+  const char status = std::to_integer<char>(status_expected->front());
+  if (side != 'S' && side != 'B') {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+
+  new_order_out.client_order_id = *client_order_id;
+  std::memcpy(new_order_out.symbol.data(), symbol->data(),
+              new_order_out.symbol.size());
+  new_order_out.status = status;
+  new_order_out.ts_ns = *ts_ns;
+  new_order_out.trade_id = *trade_id;
+  new_order_out.side = side;
+  new_order_out.qty = *qty;
+  new_order_out.limit_px = *limit_px;
+
+  return true;
+}
+
+namespace {
 template <typename Message>
 std::expected<bool, DecodeError> DecodeAs(
     const std::span<const std::byte>& bytes,
@@ -285,6 +376,7 @@ std::expected<bool, DecodeError> DecodeAs(
   message_out = std::move(decoded_message);
   return result;
 }
+}  // namespace
 
 std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,

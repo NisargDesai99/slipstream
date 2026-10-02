@@ -2,6 +2,7 @@
 #define SLIPSTREAM_WIRE_ENCODER_H
 
 #include <slipstream/market_data.h>
+#include <slipstream/order_entry.h>
 
 #include <cstddef>
 #include <expected>
@@ -32,6 +33,10 @@ std::expected<std::size_t, EncodeError> Encode(
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::MarketDataMessage& message,
+    std::span<std::byte> destination);
+
+std::expected<std::size_t, EncodeError> Encode(
+    const order_entry::OrderEntryMessage& message,
     std::span<std::byte> destination);
 
 }  // namespace slipstream::encoder

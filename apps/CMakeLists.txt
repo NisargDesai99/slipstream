@@ -21,5 +21,7 @@ target_link_libraries(market_data_client
 )
 
 target_link_libraries(order_entry_client
-        PRIVATE Slipstream::codec
+        PRIVATE
+        Slipstream::codec
+        Slipstream::replay
 )

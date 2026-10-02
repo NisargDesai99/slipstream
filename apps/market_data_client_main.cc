@@ -1,18 +1,38 @@
-#include <../include/slipstream/market_data.h>
+#include <replay/csv_wrapper.h>
+#include <slipstream/market_data.h>
 
 #include <iostream>
 #include <memory>
 #include <queue>
-#include <sstream>
 #include <string>
 
-#include "replay/csv_wrapper.h"
+std::expected<std::filesystem::path, std::string> ValidateFilePath(
+    const std::string& path_str) {
+  std::filesystem::path path{path_str};
+  std::error_code error;
+  const std::filesystem::file_status file_status =
+      std::filesystem::status(path, error);
+
+  if (error) {
+    std::unexpected("Unable to inspect path : " + error.message());
+  }
+  if (!std::filesystem::exists(file_status)) {
+    std::unexpected("Path does not exist");
+  }
+  if (!std::filesystem::is_regular_file(file_status)) {
+    return std::unexpected("Path is not a regular file");
+  }
+
+  return path;
+}
 
 int main(int argc, char* argv[]) {
   std::unique_ptr<slipstream::replay::CsvWrapper> csv_wrapper;
   if (auto result = slipstream::replay::CsvWrapper::CreateCsvWrapper(argv[1]);
       !result.has_value()) {
-    std::cerr << result.error() << std::endl;
+    std::cerr << "Error setting up the CSV parser: " << result.error()
+              << std::endl;
+    return 1;
   } else {
     csv_wrapper = std::move(result.value());
   }

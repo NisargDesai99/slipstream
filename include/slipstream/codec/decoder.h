@@ -2,6 +2,7 @@
 #define SLIPSTREAM_WIRE_DECODER_H
 
 #include <slipstream/market_data.h>
+#include <slipstream/order_entry.h>
 
 #include <cstddef>
 #include <expected>
@@ -62,6 +63,11 @@ std::expected<bool, DecodeError> Decode(
 std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     market_data::MarketDataMessage& message_out);
+
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        order_entry::NewOrder& new_order_out);
+
+// TODO: add overload for OrderEntryMessage variant
 
 }  // namespace slipstream::decoder
 

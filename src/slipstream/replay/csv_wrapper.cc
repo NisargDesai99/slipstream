@@ -1,5 +1,6 @@
 #include <replay/csv_wrapper.h>
 #include <slipstream/market_data.h>
+#include <slipstream/types.h>
 
 #include <chrono>
 #include <expected>
@@ -8,7 +9,7 @@
 #include <string>
 
 namespace slipstream::replay {
-std::expected<std::uint64_t, std::string> ParseTimestamp(
+std::expected<TimestampNs, std::string> ParseTimestamp(
     std::string_view timestamp) {
   const auto now = std::chrono::system_clock::now();
   const auto today = std::chrono::floor<std::chrono::days>(now);
@@ -33,8 +34,8 @@ std::expected<std::uint64_t, std::string> ParseTimestamp(
 
 // TODO: need to pad correctly still I think, dont think cases with diff number
 // of decimal places is handled properly
-std::expected<std::int64_t, std::string> ParsePrice(std::string_view text,
-                                                    std::string_view column) {
+std::expected<Price, std::string> ParsePrice(std::string_view text,
+                                             std::string_view column) {
   std::string normalized{text};
   const std::size_t decimal = normalized.find('.');
   if (decimal != std::string_view::npos) {
@@ -50,7 +51,7 @@ std::expected<std::int64_t, std::string> ParsePrice(std::string_view text,
     return std::unexpected(std::format("Invalid {} value '{}'", column, text));
   }
 
-  std::int64_t value{};
+  Price value{};
   const char* first = normalized.data();
   const char* last = normalized.data() + normalized.size();
 
@@ -80,15 +81,14 @@ CsvWrapper::CreateCsvWrapper(std::string_view path) {
       .threading(false);
   try {
     auto reader = std::make_unique<csv::CSVReader>(path, format);
-    return std::unique_ptr<CsvWrapper>(
-        new CsvWrapper(std::filesystem::path(path), std::move(reader)));
+    return std::unique_ptr<CsvWrapper>(new CsvWrapper(path, std::move(reader)));
   } catch (const std::exception& e) {
     return std::unexpected(std::format("Failed to parse CSV: {}", e.what()));
   }
 }
 
 std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
-    std::size_t num_quotes, std::vector<market_data::Quote>& out) {
+    std::size_t num_quotes, std::vector<market_data::Quote>& out) const {
   out.clear();
   out.reserve(num_quotes);
 
@@ -111,11 +111,11 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
 
       std::string tmp_px_str;
       const std::string_view symbol_sv = row["Symbol"].get_sv();
-      if (symbol_sv.empty() || symbol_sv.size() > market_data::kSymbolSize) {
+      if (symbol_sv.empty() || symbol_sv.size() > kSymbolSize) {
         return std::unexpected("Invalid or malformed symbol encountered.");
       }
 
-      market_data::Symbol symbol{};
+      Symbol symbol{};
       std::ranges::copy(symbol_sv, symbol.begin());
 
       std::expected<std::uint64_t, std::string> ts_ns =
@@ -149,6 +149,70 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
       market_data::Quote quote{symbol,  *ts_ns,  bid_qty,
                                *bid_px, ask_qty, *ask_px};
       out.push_back(quote);
+    }
+  } catch (const std::exception& e) {
+    std::unexpected(std::format("Failed to read CSV '{}': {}",
+                                filepath_.string(), e.what()));
+  }
+
+  return out.size();
+}
+
+std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
+    std::size_t num_trades, std::vector<market_data::Trade>& out) const {
+  out.clear();
+  out.reserve(num_trades);
+
+  try {
+    csv::CSVRow row;
+    // reader_->read_row() can throw
+    while (out.size() < num_trades && reader_->read_row(row)) {
+      // Order-entry client sends only trade rows.
+      if (row["Type"].get_sv() != "T") {
+        continue;
+      }
+
+      // TODO: useful to debug correctness of parsing
+      // std::cout << "symbol=" << row["Symbol"].get_sv()
+      //           << " | timestamp=" << row["Timestamp"].get_sv()
+      //           << " | bid_qty=" << row["BidQty"].get_sv()
+      //           << " | bid_px=" << row["BidPrice"].get_sv()
+      //           << " | ask_qty=" << row["AskQty"].get_sv()
+      //           << " | ask_px=" << row["AskPrice"].get_sv() << '\n';
+
+      std::string tmp_px_str;
+      const std::string_view symbol_sv = row["Symbol"].get_sv();
+      if (symbol_sv.empty() || symbol_sv.size() > kSymbolSize) {
+        return std::unexpected("Invalid or malformed symbol encountered.");
+      }
+
+      Symbol symbol{};
+      std::ranges::copy(symbol_sv, symbol.begin());
+
+      std::expected<TimestampNs, std::string> ts_ns =
+          ParseTimestamp(row["Timestamp"].get_sv());
+      if (!ts_ns) {
+        return std::unexpected(ts_ns.error());
+      }
+
+      Quantity qty;
+      if (!row["Qty"].try_get(qty)) {
+        return std::unexpected("Empty, invalid or malformed bid quantity");
+      }
+
+      std::expected<Price, std::string> px =
+          ParsePrice(row["Price"].get_sv(), "Price");
+      if (!px) {
+        return std::unexpected(px.error());
+      }
+
+      // TODO: add trade ID param? let client generate and pass in here.
+      const std::int64_t id = 0;
+
+      const char aggressor = row["Aggressor"].get_sv().front();
+
+      market_data::Trade trade{symbol, *ts_ns, qty, *px, aggressor, id};
+      out.push_back(trade);
     }
   } catch (const std::exception& e) {
     std::unexpected(std::format("Failed to read CSV '{}': {}",

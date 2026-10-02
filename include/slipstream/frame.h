@@ -11,6 +11,8 @@ enum class MessageType : uint8_t {
   Trade = 2,
   Heartbeat = 3,
   SessionControl = 4,
+  NewOrder = 10,
+  ExecReport = 11,
 };
 
 inline constexpr std::size_t kFrameHeaderSize = 4;
@@ -25,8 +27,10 @@ struct FrameHeader {
 
 inline constexpr std::size_t kQuoteBodySize = 44;
 inline constexpr std::size_t kTradeBodySize = 41;
-inline constexpr std::size_t kHearbeatBodySize = 8;
+inline constexpr std::size_t kHeartbeatBodySize = 8;
 inline constexpr std::size_t kSessionControlBodySize = 9;
+inline constexpr std::size_t kNewOrderBodySize = 42;
+inline constexpr std::size_t kExecReportBodySize = 30;
 
 }  // namespace slipstream::frame
 

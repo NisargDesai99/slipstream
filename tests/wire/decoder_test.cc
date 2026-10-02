@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <slipstream/codec/decoder.h>
 #include <slipstream/market_data.h>
+#include <slipstream/order_entry.h>
 
 #include <cstddef>
 #include <expected>
@@ -13,11 +14,14 @@
 namespace slipstream::test {
 using decoder::Decode;
 using decoder::DecodeError;
+
 using market_data::Heartbeat;
 using market_data::MarketDataMessage;
 using market_data::Quote;
 using market_data::SessionControl;
 using market_data::Trade;
+
+using order_entry::NewOrder;
 
 namespace {
 std::vector<std::byte> HexBytes(std::string_view text) {
@@ -64,18 +68,37 @@ void ExpectEqual(const SessionControl& a, const SessionControl& b) {
   EXPECT_EQ(a.ts_ns, b.ts_ns);
   EXPECT_EQ(a.state, b.state);
 }
+
+void ExpectEqual(const NewOrder& a, const NewOrder& b) {
+  EXPECT_EQ(a.client_order_id, b.client_order_id);
+  EXPECT_EQ(a.symbol, b.symbol);
+  EXPECT_EQ(a.status, b.status);
+  EXPECT_EQ(a.ts_ns, b.ts_ns);
+  EXPECT_EQ(a.trade_id, b.trade_id);
+  EXPECT_EQ(a.side, b.side);
+  EXPECT_EQ(a.qty, b.qty);
+  EXPECT_EQ(a.limit_px, b.limit_px);
+}
 }  // namespace
 
-struct DecodeTestCase {
+struct MarketDataDecodeTestCase {
   std::string name;
   std::vector<std::byte> byte_buffer;
   MarketDataMessage expected;
 };
 
-class DecoderTest : public ::testing::TestWithParam<DecodeTestCase> {};
+// TODO: add test cases for this
+struct OrderEntryDecodeTestCase {
+  std::string name;
+  std::vector<std::byte> byte_buffer;
+  order_entry::OrderEntryMessage expected;
+};
+
+class DecoderTest : public ::testing::TestWithParam<MarketDataDecodeTestCase> {
+};
 
 TEST_P(DecoderTest, ProducesExpectedMarketDataMessage) {
-  const DecodeTestCase& test_case = GetParam();
+  const MarketDataDecodeTestCase& test_case = GetParam();
   std::visit(
       [&](const auto& expected) {
         using Message = std::decay_t<decltype(expected)>;
@@ -94,7 +117,7 @@ TEST_P(DecoderTest, ProducesExpectedMarketDataMessage) {
 INSTANTIATE_TEST_SUITE_P(
     DecodeMarketDataMessage, DecoderTest,
     ::testing::Values(
-        DecodeTestCase{
+        MarketDataDecodeTestCase{
             .name = "DecodeQuote",
             .byte_buffer = HexBytes(
                 "2C 00 01 01 "                          // Frame header.
@@ -111,7 +134,7 @@ INSTANTIATE_TEST_SUITE_P(
                               .ask_qty = 300,
                               .ask_px = 205},
         },
-        DecodeTestCase{
+        MarketDataDecodeTestCase{
             .name = "DecodeTrade",
             .byte_buffer = HexBytes(
                 "29 00 02 01 "                          // Frame header.
@@ -128,14 +151,14 @@ INSTANTIATE_TEST_SUITE_P(
                               .aggressor = 'A',
                               .id = 19832},
         },
-        DecodeTestCase{
+        MarketDataDecodeTestCase{
             .name = "DecodeHeartbeat",
             .byte_buffer = HexBytes(
                 "08 00 03 01 "               // Frame header.
                 "37 15 00 00 00 00 00 00"),  // Timestamp: 5431.
             .expected = Heartbeat{.ts_ns = 5431},
         },
-        DecodeTestCase{
+        MarketDataDecodeTestCase{
             .name = "DecodeSessionControl",
             .byte_buffer = HexBytes(
                 "09 00 04 01 "              // Frame header.
@@ -145,7 +168,7 @@ INSTANTIATE_TEST_SUITE_P(
                 SessionControl{.ts_ns = 5431,
                                .state = market_data::SessionState::Halt},
         }),
-    [](const ::testing::TestParamInfo<DecodeTestCase>& info) {
+    [](const ::testing::TestParamInfo<MarketDataDecodeTestCase>& info) {
       return info.param.name;
     });
 

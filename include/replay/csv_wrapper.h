@@ -6,7 +6,6 @@
 #include <csv.hpp>
 #include <expected>
 #include <filesystem>
-#include <format>
 #include <memory>
 #include <string>
 
@@ -19,10 +18,10 @@ class CsvWrapper {
   CreateCsvWrapper(std::string_view path);
 
   std::expected<std::size_t, std::string> ReadQuotes(
-      std::size_t num_quotes, std::vector<market_data::Quote>& out);
+      std::size_t num_quotes, std::vector<market_data::Quote>& out) const;
 
   std::expected<std::size_t, std::string> ReadTrades(
-      std::size_t num_trades, std::vector<market_data::Trade>& out);
+      std::size_t num_trades, std::vector<market_data::Trade>& out) const;
 
  private:
   std::filesystem::path filepath_;
