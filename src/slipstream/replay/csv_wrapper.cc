@@ -203,13 +203,21 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
       std::expected<Price, std::string> px =
           ParsePrice(row["Price"].get_sv(), "Price");
       if (!px) {
-        return std::unexpected(px.error());
+        return std::unexpected(
+            std::format("Error parsing price: {}", px.error()));
       }
 
       // TODO: add trade ID param? let client generate and pass in here.
       const std::int64_t id = 0;
 
       const char aggressor = row["Aggressor"].get_sv().front();
+      if (aggressor == '\0') {
+        return std::unexpected("Aggressor value is empty");
+      }
+      if (aggressor != 'B' && aggressor != 'S' && aggressor != '?') {
+        return std::unexpected(
+            std::format("Aggressor value is invalid: {}", aggressor));
+      }
 
       market_data::Trade trade{symbol, *ts_ns, qty, *px, aggressor, id};
       out.push_back(trade);

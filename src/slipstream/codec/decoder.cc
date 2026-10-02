@@ -278,7 +278,7 @@ std::expected<bool, DecodeError> Decode(
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         order_entry::NewOrder& new_order_out) {
   constexpr std::size_t kExpectedNewOrderSize =
-      frame::kFrameHeaderSize + frame::kSessionControlBodySize;
+      frame::kFrameHeaderSize + frame::kNewOrderBodySize;
   if (bytes.size() != kExpectedNewOrderSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -336,7 +336,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
   }
 
   if (*message_type !=
-      static_cast<std::uint8_t>(market_data::Trade::kMessageType)) {
+      static_cast<std::uint8_t>(order_entry::NewOrder::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
 

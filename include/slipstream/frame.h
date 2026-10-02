@@ -25,12 +25,12 @@ struct FrameHeader {
   std::uint8_t version;
 };
 
-inline constexpr std::size_t kQuoteBodySize = 44;
-inline constexpr std::size_t kTradeBodySize = 41;
-inline constexpr std::size_t kHeartbeatBodySize = 8;
-inline constexpr std::size_t kSessionControlBodySize = 9;
-inline constexpr std::size_t kNewOrderBodySize = 42;
-inline constexpr std::size_t kExecReportBodySize = 30;
+inline constexpr std::uint16_t kQuoteBodySize = 44;
+inline constexpr std::uint16_t kTradeBodySize = 41;
+inline constexpr std::uint16_t kHeartbeatBodySize = 8;
+inline constexpr std::uint16_t kSessionControlBodySize = 9;
+inline constexpr std::uint16_t kNewOrderBodySize = 50;
+inline constexpr std::uint16_t kExecReportBodySize = 30;
 
 }  // namespace slipstream::frame
 
