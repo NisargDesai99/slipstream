@@ -1,7 +1,9 @@
-#include <slipstream/wire/encoder.h>
+#include <slipstream/codec/encoder.h>
+#include <slipstream/market_data.h>
 
 #include <cstddef>
 #include <cstring>
+#include <expected>
 #include <span>
 
 namespace slipstream::encoder {
@@ -58,7 +60,7 @@ void WriteLittleEndian(Integer value, const std::span<std::byte> destination,
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::Quote& quote, std::span<std::byte> destination) {
   constexpr std::size_t kEncodedSize =
-      shared::kFrameHeaderSize + market_data::Quote::kBodySize;
+      frame::kFrameHeaderSize + market_data::Quote::kBodySize;
   if (destination.size() != kEncodedSize) {
     return std::unexpected(EncodeError::InvalidDestinationSize);
   }
@@ -70,7 +72,7 @@ std::expected<std::size_t, EncodeError> Encode(
   destination[offset++] = static_cast<std::byte>(
       market_data::Quote::kMessageType);  // quote message type
   destination[offset++] =
-      static_cast<std::byte>(shared::kVersion);  // protocol version
+      static_cast<std::byte>(frame::kVersion);  // protocol version
 
   // body
   std::memcpy(destination.data() + offset, quote.symbol.data(),
@@ -88,7 +90,7 @@ std::expected<std::size_t, EncodeError> Encode(
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::Trade& trade, std::span<std::byte> destination) {
   constexpr std::size_t kEncodedSize =
-      shared::kFrameHeaderSize + market_data::Trade::kBodySize;
+      frame::kFrameHeaderSize + market_data::Trade::kBodySize;
   if (destination.size() != kEncodedSize) {
     return std::unexpected(EncodeError::InvalidDestinationSize);
   }
@@ -100,7 +102,7 @@ std::expected<std::size_t, EncodeError> Encode(
                     destination, offset);
   destination[offset++] =
       static_cast<std::byte>(market_data::Trade::kMessageType);
-  destination[offset++] = static_cast<std::byte>(shared::kVersion);
+  destination[offset++] = static_cast<std::byte>(frame::kVersion);
 
   // body
   std::memcpy(destination.data() + offset, trade.symbol.data(),
@@ -118,7 +120,7 @@ std::expected<std::size_t, EncodeError> Encode(
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::Heartbeat& heartbeat, std::span<std::byte> destination) {
   constexpr std::size_t kEncodedSize =
-      shared::kFrameHeaderSize + market_data::Heartbeat::kBodySize;
+      frame::kFrameHeaderSize + market_data::Heartbeat::kBodySize;
   if (destination.size() != kEncodedSize) {
     return std::unexpected(EncodeError::InvalidDestinationSize);
   }
@@ -129,7 +131,7 @@ std::expected<std::size_t, EncodeError> Encode(
   WriteLittleEndian(market_data::Heartbeat::kBodySize, destination, offset);
   destination[offset++] =
       static_cast<std::byte>(market_data::Heartbeat::kMessageType);
-  destination[offset++] = static_cast<std::byte>(shared::kVersion);
+  destination[offset++] = static_cast<std::byte>(frame::kVersion);
 
   // body
   WriteLittleEndian(heartbeat.ts_ns, destination, offset);
@@ -141,7 +143,7 @@ std::expected<std::size_t, EncodeError> Encode(
     const market_data::SessionControl& session_control,
     std::span<std::byte> destination) {
   constexpr std::size_t kEncodedSize =
-      shared::kFrameHeaderSize + market_data::SessionControl::kBodySize;
+      frame::kFrameHeaderSize + market_data::SessionControl::kBodySize;
   if (destination.size() != kEncodedSize) {
     return std::unexpected(EncodeError::InvalidDestinationSize);
   }
@@ -153,7 +155,7 @@ std::expected<std::size_t, EncodeError> Encode(
                     offset);
   destination[offset++] =
       static_cast<std::byte>(market_data::SessionControl::kMessageType);
-  destination[offset++] = static_cast<std::byte>(shared::kVersion);
+  destination[offset++] = static_cast<std::byte>(frame::kVersion);
 
   // body
   WriteLittleEndian(session_control.ts_ns, destination, offset);

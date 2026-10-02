@@ -1,6 +1,10 @@
-#include <slipstream/wire/decoder.h>
+#include <slipstream/codec/decoder.h>
 
+#include <concepts>
+#include <cstddef>
 #include <cstring>
+#include <expected>
+#include <span>
 
 namespace slipstream::decoder {
 
@@ -51,8 +55,8 @@ std::expected<std::span<const std::byte>, DecodeError> ReadRawBytes(
 
 std::expected<bool, DecodeError> DecodeFrameHeader(
     const std::span<const std::byte> bytes, std::size_t& offset,
-    shared::FrameHeader& out) {
-  using MessageType = std::underlying_type<shared::MessageType>;
+    frame::FrameHeader& out) {
+  using MessageType = std::underlying_type<frame::MessageType>;
   const std::expected<uint16_t, DecodeError> body_len =
       ReadLittleEndian<uint16_t>(bytes, offset);
   const std::expected<MessageType::type, DecodeError> message_type =
@@ -72,14 +76,14 @@ std::expected<bool, DecodeError> DecodeFrameHeader(
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         market_data::Quote& quote_out) {
   constexpr std::size_t kExpectedQuoteSize =
-      shared::kFrameHeaderSize + market_data::Quote::kBodySize;
+      frame::kFrameHeaderSize + market_data::Quote::kBodySize;
   if (bytes.size() != kExpectedQuoteSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
 
   std::size_t offset = 0;
   // decode frame header
-  shared::FrameHeader frame_header{};
+  frame::FrameHeader frame_header{};
   if (auto result = DecodeFrameHeader(bytes, offset, frame_header);
       !result.has_value()) {
     return std::unexpected(result.error());
@@ -92,23 +96,23 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
       static_cast<std::uint8_t>(market_data::Quote::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
-  if (frame_header.version != shared::kVersion) {
+  if (frame_header.version != frame::kVersion) {
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
 
   // body
   const std::expected<std::span<const std::byte>, DecodeError> symbol =
       ReadRawBytes(bytes, market_data::kSymbolSize, offset);
-  const std::expected<std::uint64_t, DecodeError> ts_ns =
-      ReadLittleEndian<std::uint64_t>(bytes, offset);
-  const std::expected<std::uint32_t, DecodeError> bid_qty =
-      ReadLittleEndian<std::uint32_t>(bytes, offset);
-  const std::expected<std::int64_t, DecodeError> bid_px =
-      ReadLittleEndian<std::int64_t>(bytes, offset);
-  const std::expected<std::uint32_t, DecodeError> ask_qty =
-      ReadLittleEndian<std::uint32_t>(bytes, offset);
-  const std::expected<std::int64_t, DecodeError> ask_px =
-      ReadLittleEndian<std::int64_t>(bytes, offset);
+  const std::expected<TimestampNs, DecodeError> ts_ns =
+      ReadLittleEndian<TimestampNs>(bytes, offset);
+  const std::expected<Quantity, DecodeError> bid_qty =
+      ReadLittleEndian<Quantity>(bytes, offset);
+  const std::expected<Price, DecodeError> bid_px =
+      ReadLittleEndian<Price>(bytes, offset);
+  const std::expected<Quantity, DecodeError> ask_qty =
+      ReadLittleEndian<Quantity>(bytes, offset);
+  const std::expected<Price, DecodeError> ask_px =
+      ReadLittleEndian<Price>(bytes, offset);
   if (!symbol.has_value() || !ts_ns.has_value() || !bid_qty.has_value() ||
       !bid_px.has_value() || !ask_qty.has_value() || !ask_px.has_value()) {
     return std::unexpected(DecodeError::InvalidBody);
@@ -126,7 +130,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         market_data::Trade& trade_out) {
   constexpr std::size_t kExpectedTradeSize =
-      shared::kFrameHeaderSize + market_data::Trade::kBodySize;
+      frame::kFrameHeaderSize + market_data::Trade::kBodySize;
   if (bytes.size() != kExpectedTradeSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -146,12 +150,12 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
   // body
   const std::expected<std::span<const std::byte>, DecodeError> symbol =
       ReadRawBytes(bytes, market_data::kSymbolSize, offset);
-  const std::expected<std::uint64_t, DecodeError> ts_ns =
-      ReadLittleEndian<std::uint64_t>(bytes, offset);
-  const std::expected<std::uint32_t, DecodeError> qty =
-      ReadLittleEndian<std::uint32_t>(bytes, offset);
-  const std::expected<std::int64_t, DecodeError> px =
-      ReadLittleEndian<std::int64_t>(bytes, offset);
+  const std::expected<TimestampNs, DecodeError> ts_ns =
+      ReadLittleEndian<TimestampNs>(bytes, offset);
+  const std::expected<Quantity, DecodeError> qty =
+      ReadLittleEndian<Quantity>(bytes, offset);
+  const std::expected<Price, DecodeError> px =
+      ReadLittleEndian<Price>(bytes, offset);
   const std::expected<std::span<const std::byte>, DecodeError> aggressor =
       ReadRawBytes(bytes, 1, offset);
   const std::expected<std::int64_t, DecodeError> id =
@@ -170,7 +174,7 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
     return std::unexpected(DecodeError::InvalidMessageType);
   }
 
-  if (*version != shared::kVersion) {
+  if (*version != frame::kVersion) {
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
 
@@ -186,12 +190,12 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         market_data::Heartbeat& heartbeat_out) {
   constexpr std::size_t kExpectedHeartbeatSize =
-      shared::kFrameHeaderSize + market_data::Heartbeat::kBodySize;
+      frame::kFrameHeaderSize + market_data::Heartbeat::kBodySize;
   if (bytes.size() != kExpectedHeartbeatSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
 
-  using MessageType = std::underlying_type<shared::MessageType>;
+  using MessageType = std::underlying_type<frame::MessageType>;
   std::size_t offset = 0;
   // decode frame header
   const std::expected<uint16_t, DecodeError> body_len =
@@ -211,12 +215,12 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
       static_cast<uint8_t>(market_data::Heartbeat::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
-  if (*version != shared::kVersion) {
+  if (*version != frame::kVersion) {
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
   // body
-  const std::expected<std::uint64_t, DecodeError> ts_ns =
-      ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const std::expected<TimestampNs, DecodeError> ts_ns =
+      ReadLittleEndian<TimestampNs>(bytes, offset);
   if (!ts_ns.has_value()) {
     return std::unexpected(DecodeError::InvalidBody);
   }
@@ -228,7 +232,7 @@ std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     market_data::SessionControl& session_control_out) {
   constexpr std::size_t kExpectedSessionControlSize =
-      shared::kFrameHeaderSize + market_data::SessionControl::kBodySize;
+      frame::kFrameHeaderSize + market_data::SessionControl::kBodySize;
   if (bytes.size() != kExpectedSessionControlSize) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
   }
@@ -252,13 +256,13 @@ std::expected<bool, DecodeError> Decode(
       static_cast<uint8_t>(market_data::SessionControl::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
-  if (*version != shared::kVersion) {
+  if (*version != frame::kVersion) {
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
   // body
   using SessionState = std::underlying_type<market_data::SessionState>;
-  const std::expected<std::uint64_t, DecodeError> ts_ns =
-      ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const std::expected<TimestampNs, DecodeError> ts_ns =
+      ReadLittleEndian<TimestampNs>(bytes, offset);
   const std::expected<SessionState::type, DecodeError> state =
       ReadLittleEndian<SessionState::type>(bytes, offset);
   if (!ts_ns.has_value() || !state.has_value()) {
@@ -286,19 +290,19 @@ std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     market_data::MarketDataMessage& message_out) {
   std::size_t offset = 0;
-  shared::FrameHeader frame_header{};
+  frame::FrameHeader frame_header{};
   if (!DecodeFrameHeader(bytes, offset, frame_header)) {
     return std::unexpected(DecodeError::InvalidFrameHeader);
   }
 
-  switch (static_cast<shared::MessageType>(frame_header.message_type)) {
-    case shared::MessageType::Quote:
+  switch (static_cast<frame::MessageType>(frame_header.message_type)) {
+    case frame::MessageType::Quote:
       return DecodeAs<market_data::Quote>(bytes, message_out);
-    case shared::MessageType::Trade:
+    case frame::MessageType::Trade:
       return DecodeAs<market_data::Trade>(bytes, message_out);
-    case shared::MessageType::Heartbeat:
+    case frame::MessageType::Heartbeat:
       return DecodeAs<market_data::Heartbeat>(bytes, message_out);
-    case shared::MessageType::SessionControl:
+    case frame::MessageType::SessionControl:
       return DecodeAs<market_data::SessionControl>(bytes, message_out);
   }
   return std::unexpected(DecodeError::InvalidMessageType);

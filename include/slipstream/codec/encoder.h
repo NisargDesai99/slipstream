@@ -1,7 +1,7 @@
 #ifndef SLIPSTREAM_WIRE_ENCODER_H
 #define SLIPSTREAM_WIRE_ENCODER_H
 
-#include <slipstream/wire/market_data.h>
+#include <slipstream/market_data.h>
 
 #include <cstddef>
 #include <expected>

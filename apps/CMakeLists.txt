@@ -11,15 +11,15 @@ add_executable(order_entry_client
 )
 
 target_link_libraries(slipstream
-        PRIVATE Slipstream::wire
+        PRIVATE Slipstream::codec
 )
 
 target_link_libraries(market_data_client
         PRIVATE
-        Slipstream::wire
+        Slipstream::codec
         Slipstream::replay
 )
 
 target_link_libraries(order_entry_client
-        PRIVATE Slipstream::wire
+        PRIVATE Slipstream::codec
 )

@@ -1,11 +1,7 @@
-//
-// Created by Nisarg Desai on 9/29/26.
-//
-
 #ifndef SLIPSTREAM_REPLAY_CSV_READER_H
 #define SLIPSTREAM_REPLAY_CSV_READER_H
 
-#include <slipstream/wire/market_data.h>
+#include <slipstream/market_data.h>
 
 #include <csv.hpp>
 #include <expected>

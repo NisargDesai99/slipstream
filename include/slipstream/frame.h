@@ -1,10 +1,10 @@
-#ifndef SLIPSTREAM_WIRE_SHARED_H
-#define SLIPSTREAM_WIRE_SHARED_H
+#ifndef SLIPSTREAM_SHARED_H
+#define SLIPSTREAM_SHARED_H
 
 #include <cstddef>
 #include <cstdint>
 
-namespace shared {
+namespace slipstream::frame {
 
 enum class MessageType : uint8_t {
   Quote = 1,
@@ -23,6 +23,6 @@ struct FrameHeader {
   std::uint8_t version;
 };
 
-}  // namespace shared
+}  // namespace slipstream::frame
 
-#endif  // SLIPSTREAM_WIRE_SHARED_H
+#endif  // SLIPSTREAM_SHARED_H

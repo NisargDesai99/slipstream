@@ -1,7 +1,8 @@
-#ifndef SLIPSTREAM_WIRE_MARKET_DATA_H
-#define SLIPSTREAM_WIRE_MARKET_DATA_H
+#ifndef SLIPSTREAM_MARKET_DATA_H
+#define SLIPSTREAM_MARKET_DATA_H
 
-#include <slipstream/wire/shared.h>
+#include <slipstream/frame.h>
+#include <slipstream/types.h>
 
 #include <array>
 #include <cstddef>
@@ -15,33 +16,31 @@ using Symbol = std::array<char, kSymbolSize>;
 
 struct Quote {
   Symbol symbol;
-  std::uint64_t ts_ns;
-  std::uint32_t bid_qty;
-  std::int64_t bid_px;
-  std::uint32_t ask_qty;
-  std::int64_t ask_px;
+  TimestampNs ts_ns;
+  Quantity bid_qty;
+  Price bid_px;
+  Quantity ask_qty;
+  Price ask_px;
   static constexpr std::size_t kBodySize = 44;
-  static constexpr shared::MessageType kMessageType =
-      shared::MessageType::Quote;
+  static constexpr frame::MessageType kMessageType = frame::MessageType::Quote;
 };
 
 struct Trade {
   Symbol symbol;
-  std::uint64_t ts_ns;
-  std::uint32_t qty;
-  std::int64_t px;
+  TimestampNs ts_ns;
+  Quantity qty;
+  Price px;
   char aggressor;
   std::int64_t id;
   static constexpr std::size_t kBodySize = 41;
-  static constexpr shared::MessageType kMessageType =
-      shared::MessageType::Trade;
+  static constexpr frame::MessageType kMessageType = frame::MessageType::Trade;
 };
 
 struct Heartbeat {
-  std::uint64_t ts_ns;
+  TimestampNs ts_ns;
   static constexpr std::size_t kBodySize = 8;
-  static constexpr shared::MessageType kMessageType =
-      shared::MessageType::Heartbeat;
+  static constexpr frame::MessageType kMessageType =
+      frame::MessageType::Heartbeat;
 };
 
 enum class SessionState : std::uint8_t {
@@ -51,11 +50,11 @@ enum class SessionState : std::uint8_t {
 };
 
 struct SessionControl {
-  std::uint64_t ts_ns;
+  TimestampNs ts_ns;
   SessionState state;
   static constexpr std::size_t kBodySize = 9;
-  static constexpr shared::MessageType kMessageType =
-      shared::MessageType::SessionControl;
+  static constexpr frame::MessageType kMessageType =
+      frame::MessageType::SessionControl;
 };
 
 using MarketDataMessage = std::variant<Quote, Trade, Heartbeat, SessionControl>;
