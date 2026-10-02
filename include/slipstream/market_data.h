@@ -4,15 +4,11 @@
 #include <slipstream/frame.h>
 #include <slipstream/types.h>
 
-#include <array>
 #include <cstddef>
 #include <iostream>
 #include <variant>
 
 namespace slipstream::market_data {
-
-inline constexpr std::size_t kSymbolSize = 12;
-using Symbol = std::array<char, kSymbolSize>;
 
 struct Quote {
   Symbol symbol;
@@ -21,7 +17,6 @@ struct Quote {
   Price bid_px;
   Quantity ask_qty;
   Price ask_px;
-  static constexpr std::size_t kBodySize = 44;
   static constexpr frame::MessageType kMessageType = frame::MessageType::Quote;
 };
 
@@ -32,13 +27,11 @@ struct Trade {
   Price px;
   char aggressor;
   std::int64_t id;
-  static constexpr std::size_t kBodySize = 41;
   static constexpr frame::MessageType kMessageType = frame::MessageType::Trade;
 };
 
 struct Heartbeat {
   TimestampNs ts_ns;
-  static constexpr std::size_t kBodySize = 8;
   static constexpr frame::MessageType kMessageType =
       frame::MessageType::Heartbeat;
 };
@@ -52,7 +45,6 @@ enum class SessionState : std::uint8_t {
 struct SessionControl {
   TimestampNs ts_ns;
   SessionState state;
-  static constexpr std::size_t kBodySize = 9;
   static constexpr frame::MessageType kMessageType =
       frame::MessageType::SessionControl;
 };

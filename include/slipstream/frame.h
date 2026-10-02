@@ -23,6 +23,11 @@ struct FrameHeader {
   std::uint8_t version;
 };
 
+inline constexpr std::size_t kQuoteBodySize = 44;
+inline constexpr std::size_t kTradeBodySize = 41;
+inline constexpr std::size_t kHearbeatBodySize = 8;
+inline constexpr std::size_t kSessionControlBodySize = 9;
+
 }  // namespace slipstream::frame
 
 #endif  // SLIPSTREAM_SHARED_H
