@@ -112,12 +112,13 @@ INSTANTIATE_TEST_SUITE_P(
         },
         EncodeTestCase{
             .name = "Trade",
-            .market_data_message = Trade{.symbol = {'G', 'O', 'O', 'G'},
-                                         .ts_ns = 5431,
-                                         .qty = 10,
-                                         .px = 100,
-                                         .aggressor = 'A',
-                                         .id = 19832},
+            .market_data_message =
+                Trade{.symbol = {'G', 'O', 'O', 'G'},
+                      .ts_ns = 5431,
+                      .qty = 10,
+                      .px = 100,
+                      .aggressor = market_data::Aggressor::Buy,
+                      .id = 19832},
             .expected =
                 {
                     // Frame header: body size, message type, protocol version.
@@ -167,7 +168,7 @@ INSTANTIATE_TEST_SUITE_P(
                     std::byte{0x00},
 
                     // Aggressor: 'A'.
-                    std::byte{0x41},
+                    std::byte{0x42},
 
                     // ID: 19832.
                     std::byte{0x78},

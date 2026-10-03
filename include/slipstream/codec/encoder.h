@@ -35,6 +35,7 @@ std::expected<std::size_t, EncodeError> Encode(
     const market_data::MarketDataMessage& message,
     std::span<std::byte> destination);
 
+// TODO: implement this function in cc file
 std::expected<std::size_t, EncodeError> Encode(
     const order_entry::OrderEntryMessage& message,
     std::span<std::byte> destination);

@@ -5,75 +5,129 @@
 #include <chrono>
 #include <expected>
 #include <format>
+#include <limits>
 #include <memory>
 #include <string>
 
 namespace slipstream::replay {
-std::expected<TimestampNs, std::string> ParseTimestamp(
-    std::string_view timestamp) {
-  const auto now = std::chrono::system_clock::now();
-  const auto today = std::chrono::floor<std::chrono::days>(now);
-  std::istringstream ts_stream((timestamp.data()));
-  int hours;
-  int minutes;
-  double seconds;
-  char colon;
-  if (ts_stream >> hours >> colon >> minutes >> colon >> seconds) {
-    const auto total_ns = std::chrono::hours(hours) +
-                          std::chrono::minutes(minutes) +
-                          std::chrono::duration_cast<std::chrono::nanoseconds>(
-                              std::chrono::duration<double>(seconds));
-    const auto final_tp = today + total_ns;
-    return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            final_tp.time_since_epoch())
-            .count());
-  }
-  return std::unexpected(std::string{"Invalid timestamp encountered"});
-}
 
-// TODO: need to pad correctly still I think, dont think cases with diff number
-// of decimal places is handled properly
-std::expected<Price, std::string> ParsePrice(std::string_view text,
-                                             std::string_view column) {
-  std::string normalized{text};
-  const std::size_t decimal = normalized.find('.');
-  if (decimal != std::string_view::npos) {
-    if (normalized.find('.', decimal + 1) != std::string_view::npos) {
-      return std::unexpected(std::format(
-          "Invalid {} value '{}': multiple decimal points", column, text));
+namespace {
+// Nanoseconds since Unix epoch, using the wrapper's UTC session date.
+std::expected<TimestampNs, std::string> ParseTimestamp(
+    std::string_view text, TimestampNs session_midnight_time_ns) {
+  // Expected format: HH:MM:SS.mmm
+  if (text.size() != 12 || text[2] != ':' || text[5] != ':' || text[8] != '.') {
+    return std::unexpected("Expected timestamp format HH:MM:SS.mmm");
+  }
+
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (i == 2 || i == 5 || i == 8) {
+      continue;
     }
 
-    normalized.erase(decimal, 1);
+    if (text[i] < '0' || text[i] > '9') {
+      return std::unexpected("Timestamp contains a non-digit");
+    }
   }
 
-  if (normalized.empty()) {
-    return std::unexpected(std::format("Invalid {} value '{}'", column, text));
+  const auto digits = [&](std::size_t start, std::size_t count) {
+    TimestampNs value = 0;
+    for (std::size_t i = start; i < start + count; ++i) {
+      value = value * 10 + static_cast<TimestampNs>(text[i] - '0');
+    }
+    return value;
+  };
+
+  const TimestampNs hours = digits(0, 2);
+  const TimestampNs minutes = digits(3, 2);
+  const TimestampNs seconds = digits(6, 2);
+  const TimestampNs milliseconds = digits(9, 3);
+
+  if (hours > 23 || minutes > 59 || seconds > 59) {
+    return std::unexpected("Timestamp component is out of range");
   }
 
-  Price value{};
-  const char* first = normalized.data();
-  const char* last = normalized.data() + normalized.size();
+  const TimestampNs time_of_day_ns =
+      ((hours * 60 + minutes) * 60 + seconds) * 1'000'000'000ULL +
+      milliseconds * 1'000'000ULL;
 
-  const auto [ptr, error] = std::from_chars(first, last, value);
-  if (error == std::errc::result_out_of_range) {
-    return std::unexpected(
-        std::format("{} value is out of range: '{}'", column, text));
+  if (session_midnight_time_ns >
+      std::numeric_limits<TimestampNs>::max() - time_of_day_ns) {
+    return std::unexpected("Timestamp is out of range");
   }
 
-  if (error != std::errc{} || ptr != last) {
-    return std::unexpected(std::format("Invalid {} value '{}'", column, text));
-  }
-
-  return value;
+  return session_midnight_time_ns + time_of_day_ns;
 }
 
+std::expected<Price, std::string> ParsePrice(std::string_view text,
+                                             std::string_view column) {
+  std::string invalid = "Found invalid or malformed string\n";
+  std::string out_of_range = std::format("{} price is out of range\n", text);
+  if (text.empty() ||
+      text.find_first_not_of("0123456789.") != std::string_view::npos) {
+    return std::unexpected(invalid);
+  }
+
+  const std::size_t decimal = text.find('.');
+  std::string_view whole_str = text.substr(0, decimal);
+  if (whole_str.empty()) {
+    return std::unexpected(invalid);
+  }
+
+  std::string_view fraction_str;
+  Price fraction = 0;
+  if (decimal != std::string_view::npos) {
+    fraction_str = text.substr(decimal + 1);
+
+    if (fraction_str.empty() || fraction_str.size() > 4 ||
+        fraction_str.find('.') != std::string_view::npos) {
+      return std::unexpected(invalid);
+    }
+
+    const char* first = fraction_str.data();
+    const char* last = first + fraction_str.size();
+    const auto [ptr, error] = std::from_chars(first, last, fraction);
+
+    if (error != std::errc{} || ptr != last) {
+      return std::unexpected(invalid);
+    }
+  }
+  static_assert(kPriceScale == 10'000);
+  for (std::size_t digits = fraction_str.size(); digits < 4; ++digits) {
+    fraction *= 10;
+  }
+
+  Price whole = 0;
+  const char* first = whole_str.data();
+  const char* last = first + whole_str.size();
+  const auto [ptr, error] = std::from_chars(first, last, whole);
+
+  if (error == std::errc::result_out_of_range) {
+    return std::unexpected(out_of_range);
+  }
+  if (error != std::errc{} || ptr != last) {
+    return std::unexpected(invalid);
+  }
+
+  constexpr Price max_price = std::numeric_limits<Price>::max();
+  if (whole > (max_price - fraction) / kPriceScale) {
+    return std::unexpected(out_of_range);
+  }
+
+  return whole * kPriceScale + fraction;
+}
+}  // namespace
+
 CsvWrapper::CsvWrapper(const std::filesystem::path& path,
-                       std::unique_ptr<csv::CSVReader> reader)
-    : filepath_(path), reader_(std::move(reader)) {}
+                       std::unique_ptr<csv::CSVReader> reader,
+                       TimestampNs session_midnight_time_ns)
+    : filepath_{path},
+      reader_{std::move(reader)},
+      session_midnight_time_ns_{session_midnight_time_ns} {}
 
 std::expected<std::unique_ptr<CsvWrapper>, std::string>
-CsvWrapper::CreateCsvWrapper(std::string_view path) {
+CsvWrapper::CreateCsvWrapper(std::string_view path,
+                             TimestampNs session_midnight_time_ns) {
   csv::CSVFormat format;
   format.delimiter(',')
       .header_row(20)
@@ -81,7 +135,8 @@ CsvWrapper::CreateCsvWrapper(std::string_view path) {
       .threading(false);
   try {
     auto reader = std::make_unique<csv::CSVReader>(path, format);
-    return std::unique_ptr<CsvWrapper>(new CsvWrapper(path, std::move(reader)));
+    return std::unique_ptr<CsvWrapper>(
+        new CsvWrapper(path, std::move(reader), session_midnight_time_ns));
   } catch (const std::exception& e) {
     return std::unexpected(std::format("Failed to parse CSV: {}", e.what()));
   }
@@ -119,7 +174,7 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
       std::ranges::copy(symbol_sv, symbol.begin());
 
       std::expected<std::uint64_t, std::string> ts_ns =
-          ParseTimestamp(row["Timestamp"].get_sv());
+          ParseTimestamp(row["Timestamp"].get_sv(), session_midnight_time_ns_);
       if (!ts_ns) {
         return std::unexpected(ts_ns.error());
       }
@@ -151,8 +206,8 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
       out.push_back(quote);
     }
   } catch (const std::exception& e) {
-    std::unexpected(std::format("Failed to read CSV '{}': {}",
-                                filepath_.string(), e.what()));
+    return std::unexpected(std::format("Failed to read CSV '{}': {}",
+                                       filepath_.string(), e.what()));
   }
 
   return out.size();
@@ -190,7 +245,7 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
       std::ranges::copy(symbol_sv, symbol.begin());
 
       std::expected<TimestampNs, std::string> ts_ns =
-          ParseTimestamp(row["Timestamp"].get_sv());
+          ParseTimestamp(row["Timestamp"].get_sv(), session_midnight_time_ns_);
       if (!ts_ns) {
         return std::unexpected(ts_ns.error());
       }
@@ -207,24 +262,30 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
             std::format("Error parsing price: {}", px.error()));
       }
 
-      // TODO: add trade ID param? let client generate and pass in here.
-      const std::int64_t id = 0;
-
-      const char aggressor = row["Aggressor"].get_sv().front();
-      if (aggressor == '\0') {
+      const std::string_view aggressor_sv = row["Aggressor"].get_sv();
+      if (aggressor_sv.size() != 1) {
         return std::unexpected("Aggressor value is empty");
       }
-      if (aggressor != 'B' && aggressor != 'S' && aggressor != '?') {
-        return std::unexpected(
-            std::format("Aggressor value is invalid: {}", aggressor));
+      const auto aggressor =
+          static_cast<market_data::Aggressor>(aggressor_sv.front());
+      if (aggressor != market_data::Aggressor::Buy &&
+          aggressor != market_data::Aggressor::Sell &&
+          aggressor != market_data::Aggressor::Unknown) {
+        return std::unexpected(std::format(
+            "Aggressor value is invalid: {}. It must be one of [B, S, ?]",
+            aggressor_sv));
       }
+
+      // TODO: generate trade ID from order entry client, use some default for
+      // now
+      std::int64_t id = 100;
 
       market_data::Trade trade{symbol, *ts_ns, qty, *px, aggressor, id};
       out.push_back(trade);
     }
   } catch (const std::exception& e) {
-    std::unexpected(std::format("Failed to read CSV '{}': {}",
-                                filepath_.string(), e.what()));
+    return std::unexpected(std::format("Failed to read CSV '{}': {}",
+                                       filepath_.string(), e.what()));
   }
 
   return out.size();

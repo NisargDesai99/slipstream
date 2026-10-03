@@ -10,6 +10,8 @@
 
 namespace slipstream::market_data {
 
+enum class Aggressor : char { Buy = 'B', Sell = 'S', Unknown = '?' };
+
 struct Quote {
   Symbol symbol;
   TimestampNs ts_ns;
@@ -25,7 +27,7 @@ struct Trade {
   TimestampNs ts_ns;
   Quantity qty;
   Price px;
-  char aggressor;
+  Aggressor aggressor;
   std::int64_t id;
   static constexpr frame::MessageType kMessageType = frame::MessageType::Trade;
 };
@@ -48,11 +50,10 @@ struct SessionControl {
   static constexpr frame::MessageType kMessageType =
       frame::MessageType::SessionControl;
 };
-
 using MarketDataMessage = std::variant<Quote, Trade, Heartbeat, SessionControl>;
 
 inline std::ostream& operator<<(std::ostream& os, const Quote& quote) {
-  os << "symbol=";
+  os << "QUOTE::symbol=";
   for (const char& c : quote.symbol) {
     if (c == '\0') break;
     os << c;
@@ -66,7 +67,7 @@ inline std::ostream& operator<<(std::ostream& os, const Quote& quote) {
 }
 
 inline std::ostream& operator<<(std::ostream& os, const Trade& trade) {
-  os << "symbol=";
+  os << "TRADE::symbol=";
   for (const char& c : trade.symbol) {
     if (c == '\0') break;
     os << c;
@@ -74,11 +75,31 @@ inline std::ostream& operator<<(std::ostream& os, const Trade& trade) {
   os << " | timestamp=" << trade.ts_ns;
   os << " | qty=" << trade.qty;
   os << " | px=" << trade.px;
-  os << " | aggressor=" << trade.aggressor;
+  os << " | aggressor=" << static_cast<char>(trade.aggressor);
   os << " | id=" << trade.id;
+  return os;
+}
+
+inline std::ostream& operator<<(std::ostream& os, const Heartbeat& heartbeat) {
+  os << "HEARTBEAT::timestamp=" << heartbeat.ts_ns;
+  return os;
+}
+
+inline std::ostream& operator<<(std::ostream& os,
+                                const SessionControl& session_control) {
+  std::string session_state;
+  if (session_control.state == SessionState::Open) {
+    session_state = "Open";
+  } else if (session_control.state == SessionState::Halt) {
+    session_state = "Halt";
+  } else if (session_control.state == SessionState::Close) {
+    session_state = "Close";
+  }
+  os << "SESSION_CONTROL::timestamp=" << session_control.ts_ns
+     << " | state=" << session_state;
   return os;
 }
 
 }  // namespace slipstream::market_data
 
-#endif  // SLIPSTREAM_WIRE_MARKET_DATA_H
+#endif  // SLIPSTREAM_MARKET_DATA_H

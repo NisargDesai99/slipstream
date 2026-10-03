@@ -142,13 +142,13 @@ INSTANTIATE_TEST_SUITE_P(
                 "37 15 00 00 00 00 00 00 "              // Timestamp: 5431.
                 "0A 00 00 00 "                          // Quantity: 10.
                 "64 00 00 00 00 00 00 00 "              // Price: 100.
-                "41 "                                   // Aggressor: A.
+                "42 "                                   // Aggressor: A.
                 "78 4D 00 00 00 00 00 00"),             // ID: 19832.
             .expected = Trade{.symbol = {'G', 'O', 'O', 'G'},
                               .ts_ns = 5431,
                               .qty = 10,
                               .px = 100,
-                              .aggressor = 'A',
+                              .aggressor = market_data::Aggressor::Buy,
                               .id = 19832},
         },
         MarketDataDecodeTestCase{

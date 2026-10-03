@@ -206,4 +206,10 @@ std::expected<std::size_t, EncodeError> Encode(
   return offset;
 }
 
+std::expected<std::size_t, EncodeError> Encode(
+    const order_entry::OrderEntryMessage& message,
+    std::span<std::byte> destination) {
+  return std::unexpected(EncodeError::NotImplemented);
+}
+
 }  // namespace slipstream::encoder

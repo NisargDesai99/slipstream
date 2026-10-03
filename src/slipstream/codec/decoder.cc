@@ -8,6 +8,8 @@
 #include <expected>
 #include <span>
 
+#include "slipstream/market_data.h"
+
 namespace slipstream::decoder {
 
 namespace {
@@ -158,12 +160,12 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
       ReadLittleEndian<Quantity>(bytes, offset);
   const std::expected<Price, DecodeError> px =
       ReadLittleEndian<Price>(bytes, offset);
-  const std::expected<std::span<const std::byte>, DecodeError> aggressor =
-      ReadRawBytes(bytes, 1, offset);
+  const std::expected<std::span<const std::byte>, DecodeError>
+      aggressor_expected = ReadRawBytes(bytes, 1, offset);
   const std::expected<std::int64_t, DecodeError> id =
       ReadLittleEndian<std::int64_t>(bytes, offset);
   if (!symbol.has_value() || !ts_ns.has_value() || !qty.has_value() ||
-      !px.has_value() || !aggressor.has_value() || !id.has_value()) {
+      !px.has_value() || !aggressor_expected.has_value() || !id.has_value()) {
     return std::unexpected(DecodeError::InvalidBody);
   }
 
@@ -180,11 +182,19 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
 
+  const market_data::Aggressor aggressor =
+      static_cast<market_data::Aggressor>(aggressor_expected->front());
+  if (aggressor != market_data::Aggressor::Buy &&
+      aggressor != market_data::Aggressor::Sell &&
+      aggressor != market_data::Aggressor::Unknown) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+
   std::memcpy(trade_out.symbol.data(), symbol->data(), trade_out.symbol.size());
   trade_out.ts_ns = *ts_ns;
   trade_out.qty = *qty;
   trade_out.px = *px;
-  std::memcpy(&trade_out.aggressor, aggressor->data(), 1);
+  std::memcpy(&trade_out.aggressor, &aggressor, 1);
   trade_out.id = *id;
   return true;
 }
@@ -262,16 +272,23 @@ std::expected<bool, DecodeError> Decode(
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
   // body
-  using SessionState = std::underlying_type<market_data::SessionState>;
+  using State = market_data::SessionState;
+  using UnderlyingState = std::underlying_type_t<State>;
   const std::expected<TimestampNs, DecodeError> ts_ns =
       ReadLittleEndian<TimestampNs>(bytes, offset);
-  const std::expected<SessionState::type, DecodeError> state =
-      ReadLittleEndian<SessionState::type>(bytes, offset);
-  if (!ts_ns.has_value() || !state.has_value()) {
+  const std::expected<UnderlyingState, DecodeError> raw_state =
+      ReadLittleEndian<UnderlyingState>(bytes, offset);
+  if (!ts_ns.has_value() || !raw_state.has_value()) {
     return std::unexpected(DecodeError::InvalidBody);
   }
+
+  const State state = static_cast<State>(*raw_state);
+  if (state != State::Open && state != State::Halt && state != State::Close) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+
   session_control_out.ts_ns = *ts_ns;
-  session_control_out.state = static_cast<market_data::SessionState>(*state);
+  session_control_out.state = state;
   return true;
 }
 
@@ -344,9 +361,15 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
     return std::unexpected(DecodeError::UnsupportedVersion);
   }
 
-  const char side = std::to_integer<char>(side_expected->front());
-  const char status = std::to_integer<char>(status_expected->front());
-  if (side != 'S' && side != 'B') {
+  const order_entry::Status status =
+      static_cast<order_entry::Status>(status_expected->front());
+  const order_entry::Side side =
+      static_cast<order_entry::Side>(side_expected->front());
+  if (status != order_entry::Status::Accepted &&
+      status != order_entry::Status::Rejected) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+  if (side != order_entry::Side::Buy && side != order_entry::Side::Sell) {
     return std::unexpected(DecodeError::InvalidBody);
   }
 
@@ -371,7 +394,7 @@ std::expected<bool, DecodeError> DecodeAs(
   Message decoded_message{};
   auto result = Decode(bytes, decoded_message);
   if (!result) {
-    std::unexpected(result.error());
+    return std::unexpected(result.error());
   }
   message_out = std::move(decoded_message);
   return result;

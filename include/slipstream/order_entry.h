@@ -10,13 +10,23 @@
 
 namespace slipstream::order_entry {
 
+enum class Status : char {
+  Accepted = 'A',
+  Rejected = 'R',
+};
+
+enum class Side : char {
+  Buy = 'B',
+  Sell = 'S',
+};
+
 struct NewOrder {
   std::uint64_t client_order_id;
   Symbol symbol;
-  char status;
+  Status status;
   TimestampNs ts_ns;
   std::int64_t trade_id;
-  char side;
+  Side side;
   Quantity qty;
   Price limit_px;
   static constexpr frame::MessageType kMessageType =

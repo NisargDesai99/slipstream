@@ -1,5 +1,6 @@
 #include <replay/csv_wrapper.h>
 #include <slipstream/market_data.h>
+#include <slipstream/types.h>
 
 #include <iostream>
 #include <memory>
@@ -14,10 +15,10 @@ std::expected<std::filesystem::path, std::string> ValidateFilePath(
       std::filesystem::status(path, error);
 
   if (error) {
-    std::unexpected("Unable to inspect path : " + error.message());
+    return std::unexpected("Unable to inspect path : " + error.message());
   }
   if (!std::filesystem::exists(file_status)) {
-    std::unexpected("Path does not exist");
+    return std::unexpected("Path does not exist");
   }
   if (!std::filesystem::is_regular_file(file_status)) {
     return std::unexpected("Path is not a regular file");
@@ -27,8 +28,34 @@ std::expected<std::filesystem::path, std::string> ValidateFilePath(
 }
 
 int main(int argc, char* argv[]) {
+  std::cout << "Starting the Market Data Client" << std::endl;
+
+  // validate args
+  std::cout << argc << std::endl;
+  if (argc < 2) {
+    std::cerr << "Error: No CSV file provided!\n";
+    std::cout << "Usage: " << argv[0] << " <csv file path>\n";
+    return 1;
+  }
+
+  // validate file path
+  if (auto result = ValidateFilePath(argv[1]); !result.has_value()) {
+    std::cerr << "Error found with provided file path: " << result.error();
+    return 1;
+  }
+
+  // TODO: maybe these should come from slipstream server
+  // get session start timestamp
+  const auto timestamp_ns = static_cast<slipstream::TimestampNs>(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::floor<std::chrono::days>(
+              std::chrono::system_clock::now())
+              .time_since_epoch())
+          .count());
+
   std::unique_ptr<slipstream::replay::CsvWrapper> csv_wrapper;
-  if (auto result = slipstream::replay::CsvWrapper::CreateCsvWrapper(argv[1]);
+  if (auto result = slipstream::replay::CsvWrapper::CreateCsvWrapper(
+          argv[1], timestamp_ns);
       !result.has_value()) {
     std::cerr << "Error setting up the CSV parser: " << result.error()
               << std::endl;
