@@ -1,2 +1,2 @@
-add_subdirectory(slipstream/codec)
-add_subdirectory(slipstream/replay)
+add_subdirectory(slipstream)
+add_subdirectory(session)
