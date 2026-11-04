@@ -14,25 +14,27 @@
 namespace slipstream::replay {
 class CsvWrapper {
  public:
-  static std::expected<std::unique_ptr<CsvWrapper>, std::string>
-  CreateCsvWrapper(std::string_view path, TimestampNs session_midnight_time_ns);
+  static std::expected<CsvWrapper, std::string> CreateCsvWrapper(
+      std::string_view path, TimestampNs session_midnight_time_ns);
 
   std::expected<std::size_t, std::string> ReadQuotes(
-      std::size_t num_quotes, std::vector<market_data::Quote>& out) const;
+      std::size_t num_quotes, std::queue<market_data::Quote>& out);
 
   std::expected<std::size_t, std::string> ReadTrades(
-      std::size_t num_trades, std::vector<market_data::Trade>& out) const;
+      std::size_t num_trades, std::queue<market_data::Trade>& out);
+
+  [[nodiscard]] bool IsExhausted() const noexcept { return exhausted_; }
 
  private:
-  std::filesystem::path filepath_;
-  std::unique_ptr<csv::CSVReader> reader_;
+  const std::filesystem::path filepath_;
+  csv::CSVReader reader_;
+  bool exhausted_ = false;
 
   // needed to calculate timestamp in nanoseconds for our given CSV timestamps
   // since those only give HH:MM:SS.mmm
   const TimestampNs session_midnight_time_ns_;
 
-  CsvWrapper(const std::filesystem::path& path,
-             std::unique_ptr<csv::CSVReader> reader,
+  CsvWrapper(std::filesystem::path path, csv::CSVReader reader,
              TimestampNs session_midnight_time_ns);
 };
 }  // namespace slipstream::replay

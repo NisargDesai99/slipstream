@@ -6,7 +6,7 @@
 #include <expected>
 #include <format>
 #include <limits>
-#include <memory>
+#include <queue>
 #include <string>
 
 namespace slipstream::replay {
@@ -118,39 +118,36 @@ std::expected<Price, std::string> ParsePrice(std::string_view text,
 }
 }  // namespace
 
-CsvWrapper::CsvWrapper(const std::filesystem::path& path,
-                       std::unique_ptr<csv::CSVReader> reader,
+CsvWrapper::CsvWrapper(std::filesystem::path path, csv::CSVReader reader,
                        TimestampNs session_midnight_time_ns)
-    : filepath_{path},
+    : filepath_{std::move(path)},
       reader_{std::move(reader)},
       session_midnight_time_ns_{session_midnight_time_ns} {}
 
-std::expected<std::unique_ptr<CsvWrapper>, std::string>
-CsvWrapper::CreateCsvWrapper(std::string_view path,
-                             TimestampNs session_midnight_time_ns) {
+std::expected<CsvWrapper, std::string> CsvWrapper::CreateCsvWrapper(
+    std::string_view path, TimestampNs session_midnight_time_ns) {
   csv::CSVFormat format;
   format.delimiter(',')
       .header_row(20)
       .variable_columns(csv::VariableColumnPolicy::THROW)
       .threading(false);
-  try {
-    auto reader = std::make_unique<csv::CSVReader>(path, format);
-    return std::unique_ptr<CsvWrapper>(
-        new CsvWrapper(path, std::move(reader), session_midnight_time_ns));
-  } catch (const std::exception& e) {
-    return std::unexpected(std::format("Failed to parse CSV: {}", e.what()));
-  }
+  auto reader = csv::CSVReader{path, format};
+  return CsvWrapper{path, std::move(reader), session_midnight_time_ns};
 }
 
+// TODO: look for a way to deduplicate these
 std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
-    std::size_t num_quotes, std::vector<market_data::Quote>& out) const {
-  out.clear();
-  out.reserve(num_quotes);
-
+    std::size_t num_quotes, std::queue<market_data::Quote>& out) {
+  std::size_t quotes_pushed = 0;
   try {
     csv::CSVRow row;
     // reader_->read_row() can throw
-    while (out.size() < num_quotes && reader_->read_row(row)) {
+    while (quotes_pushed < num_quotes) {
+      if (!reader_.read_row(row)) {
+        exhausted_ = true;
+        break;
+      }
+
       // Market-data client sends only quote rows.
       if (row["Type"].get_sv() != "Q") {
         continue;
@@ -203,25 +200,29 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
 
       market_data::Quote quote{symbol,  *ts_ns,  bid_qty,
                                *bid_px, ask_qty, *ask_px};
-      out.push_back(quote);
+      out.push(quote);
+      ++quotes_pushed;
     }
   } catch (const std::exception& e) {
     return std::unexpected(std::format("Failed to read CSV '{}': {}",
                                        filepath_.string(), e.what()));
   }
 
-  return out.size();
+  return quotes_pushed;
 }
 
 std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
-    std::size_t num_trades, std::vector<market_data::Trade>& out) const {
-  out.clear();
-  out.reserve(num_trades);
-
+    std::size_t num_trades, std::queue<market_data::Trade>& out) {
+  std::size_t trades_pushed = 0;
   try {
     csv::CSVRow row;
     // reader_->read_row() can throw
-    while (out.size() < num_trades && reader_->read_row(row)) {
+    while (trades_pushed < num_trades) {
+      if (!reader_.read_row(row)) {
+        exhausted_ = true;
+        break;
+      }
+
       // Order-entry client sends only trade rows.
       if (row["Type"].get_sv() != "T") {
         continue;
@@ -281,14 +282,15 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
       std::int64_t id = 100;
 
       market_data::Trade trade{symbol, *ts_ns, qty, *px, aggressor, id};
-      out.push_back(trade);
+      out.push(trade);
+      ++trades_pushed;
     }
   } catch (const std::exception& e) {
     return std::unexpected(std::format("Failed to read CSV '{}': {}",
                                        filepath_.string(), e.what()));
   }
 
-  return out.size();
+  return trades_pushed;
 }
 
 }  // namespace slipstream::replay
