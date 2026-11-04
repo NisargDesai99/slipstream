@@ -1,11 +1,14 @@
-#include <replay/csv_wrapper.h>
-#include <slipstream/market_data.h>
-#include <slipstream/types.h>
-
+#include <cstdint>
+#include <cxxopts.hpp>
+#include <expected>
+#include <filesystem>
+#include <format>
 #include <iostream>
-#include <memory>
-#include <queue>
 #include <string>
+#include <utility>
+
+#include "session/market_data_session.h"
+#include "transport/tcp.h"
 
 std::expected<std::filesystem::path, std::string> ValidateFilePath(
     const std::string& path_str) {
@@ -30,59 +33,79 @@ std::expected<std::filesystem::path, std::string> ValidateFilePath(
 int main(int argc, char* argv[]) {
   std::cout << "Starting the Market Data Client" << std::endl;
 
-  // validate args
-  std::cout << argc << std::endl;
-  if (argc < 2) {
-    std::cerr << "Error: No CSV file provided!\n";
-    std::cout << "Usage: " << argv[0] << " <csv file path>\n";
+  std::string csv_path;
+  std::string host;
+  std::uint16_t port = 0;
+  cxxopts::Options options(argv[0], "Market data replay client");
+  options.add_options()("csv", "CSV file to replay",
+                        cxxopts::value<std::string>(csv_path))(
+      "host", "Host address", cxxopts::value<std::string>(host))(
+      "port", "TCP port (1-65535)", cxxopts::value<std::uint16_t>(port))(
+      "h,help", "Show usage");
+
+  try {
+    const auto args = options.parse(argc, argv);
+    if (args.count("help")) {
+      std::cout << options.help() << '\n';
+      return 0;
+    }
+    if (!args.count("csv") || !args.count("host") || !args.count("port")) {
+      std::cerr << "Error: --csv, --host, and --port are required.\n"
+                << options.help() << '\n';
+      return 1;
+    }
+  } catch (const cxxopts::exceptions::exception& error) {
+    std::cerr << "Error parsing arguments: " << error.what() << '\n'
+              << options.help() << '\n';
+    return 1;
+  }
+  if (host.empty() || port == 0) {
+    std::cerr
+        << "Error: --host must be nonempty and --port must be in [1, 65535].\n";
     return 1;
   }
 
   // validate file path
-  if (auto result = ValidateFilePath(argv[1]); !result.has_value()) {
-    std::cerr << "Error found with provided file path: " << result.error();
+  if (auto result = ValidateFilePath(csv_path); !result.has_value()) {
+    std::cerr << "Error found with provided file path: " << result.error()
+              << '\n';
     return 1;
   }
 
-  // TODO: maybe these should come from slipstream server
-  // get session start timestamp
-  const auto timestamp_ns = static_cast<slipstream::TimestampNs>(
-      std::chrono::duration_cast<std::chrono::nanoseconds>(
-          std::chrono::floor<std::chrono::days>(
-              std::chrono::system_clock::now())
-              .time_since_epoch())
-          .count());
-
-  std::unique_ptr<slipstream::replay::CsvWrapper> csv_wrapper;
-  if (auto result = slipstream::replay::CsvWrapper::CreateCsvWrapper(
-          argv[1], timestamp_ns);
-      !result.has_value()) {
-    std::cerr << "Error setting up the CSV parser: " << result.error()
+  std::cout << "Creating Market Data session" << std::endl;
+  transport::Endpoint endpoint{host, port};
+  auto create_session =
+      market_data::MarketDataSession::CreateMarketDataSession(csv_path, endpoint);
+  if (!create_session) {
+    std::cerr << std::format("Error starting Order Entry session: {}",
+                             create_session.error())
               << std::endl;
-    return 1;
-  } else {
-    csv_wrapper = std::move(result.value());
+    return 0;
   }
 
-  std::size_t num_items_to_process = 10;
-  std::vector<slipstream::market_data::Quote> quotes(10);
-  std::queue<slipstream::market_data::Quote> transport_queue;
+  std::cout << "Starting Market Data client" << std::endl;
+  market_data::MarketDataSession session = std::move(create_session.value());
+  session.Run();
 
-  for (std::size_t i{0}; i < num_items_to_process * 3; i++) {
-    std::cout << "Reading " << i << "th set of items" << std::endl;
-    if (auto read_result =
-            csv_wrapper->ReadQuotes(num_items_to_process, quotes);
-        !read_result.has_value()) {
-      std::cerr << "Failed to read more data from given CSV file" << std::endl;
-      return 1;
-    }
-
-    // push quotes into tcp queue, this may look a lot different later
-    for (const slipstream::market_data::Quote& quote : quotes) {
-      std::cout << "Pushing quote: " << quote << std::endl;
-      transport_queue.push(quote);
-    }
-  }
+  // std::size_t num_items_to_process = 10;
+  // std::vector<slipstream::market_data::Quote> quotes(10);
+  // std::queue<slipstream::market_data::Quote> transport_queue;
+  //
+  // for (std::size_t i{0}; i < num_items_to_process * 3; i++) {
+  // std::cout << "Reading " << i << "th set of items" << std::endl;
+  // if (auto read_result = csv_wrapper.ReadQuotes(num_items_to_process,
+  // quotes);
+  //     !read_result.has_value()) {
+  //   std::cerr << "Failed to read more data from given CSV file" <<
+  //   std::endl; return 1;
+  // }
+  //
+  // // push quotes into tcp queue, this may look a lot different later
+  // for (const slipstream::market_data::Quote& quote : quotes) {
+  //   std::cout << "Pushing quote: " << quote << std::endl;
+  //   transport_queue.push(quote);
+  // }
+  // }
 
   return 0;
 }
