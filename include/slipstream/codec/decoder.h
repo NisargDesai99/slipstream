@@ -67,7 +67,14 @@ std::expected<bool, DecodeError> Decode(
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         order_entry::NewOrder& new_order_out);
 
-// TODO: add overload for OrderEntryMessage variant
+// TODO: implement this in cc file
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        order_entry::ExecReport& exec_report);
+
+// TODO: implement this in cc file
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes,
+    order_entry::OrderEntryMessage& order_entry_message);
 
 }  // namespace slipstream::decoder
 

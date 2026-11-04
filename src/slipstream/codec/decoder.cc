@@ -399,8 +399,23 @@ std::expected<bool, DecodeError> DecodeAs(
   message_out = std::move(decoded_message);
   return result;
 }
+
+template <typename Message>
+std::expected<bool, DecodeError> DecodeAs(
+    const std::span<const std::byte>& bytes,
+    order_entry::OrderEntryMessage& message_out) {
+  Message decoded_message{};
+  auto result = Decode(bytes, decoded_message);
+  if (!result) {
+    return std::unexpected(result.error());
+  }
+  message_out = std::move(decoded_message);
+  return result;
+}
+
 }  // namespace
 
+// TODO: consolidate duplication (for MarketDataMessage and OrderEntryMessage)?
 std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     market_data::MarketDataMessage& message_out) {
@@ -421,6 +436,22 @@ std::expected<bool, DecodeError> Decode(
       return DecodeAs<market_data::SessionControl>(bytes, message_out);
   }
   return std::unexpected(DecodeError::InvalidMessageType);
+}
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes,
+    order_entry::OrderEntryMessage& message_out) {
+  std::size_t offset = 0;
+  frame::FrameHeader frame_header{};
+  if (!DecodeFrameHeader(bytes, offset, frame_header)) {
+    return std::unexpected(DecodeError::InvalidFrameHeader);
+  }
+  switch (static_cast<frame::MessageType>(frame_header.message_type)) {
+    case frame::MessageType::NewOrder:
+      return DecodeAs<order_entry::NewOrder>(bytes, message_out);
+    case frame::MessageType::ExecReport:
+      return DecodeAs<order_entry::ExecReport>(bytes, message_out);
+  }
 }
 
 }  // namespace slipstream::decoder
