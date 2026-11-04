@@ -1,3 +1,6 @@
+#include <session/order_entry_session.h>
+#include <transport/tcp.h>
+
 #include <cstdint>
 #include <cxxopts.hpp>
 #include <expected>
@@ -7,9 +10,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-
-#include "session/order_entry_session.h"
-#include "transport/tcp.h"
 
 std::expected<bool, std::string> ValidateFilePath(std::string_view path_str) {
   std::filesystem::path path{path_str};
@@ -72,8 +72,8 @@ int main(int argc, char* argv[]) {
 
   std::cout << "Creating Order Entry session" << std::endl;
   transport::Endpoint endpoint{host, port};
-  auto create_session =
-      order_entry::OrderEntrySession::CreateOrderEntrySession(csv_path, endpoint);
+  auto create_session = order_entry::OrderEntrySession::CreateOrderEntrySession(
+      csv_path, endpoint);
   if (!create_session) {
     std::cerr << std::format("Error starting Order Entry session: {}",
                              create_session.error())

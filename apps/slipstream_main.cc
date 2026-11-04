@@ -1,4 +1,11 @@
 #include <arpa/inet.h>
+#include <slipstream/analytics/vwap.h>
+#include <slipstream/codec/decoder.h>
+#include <slipstream/matching_engine.h>
+#include <transport/endpoint.h>
+#include <transport/medium.h>
+#include <transport/tcp.h>
+#include <utils/spsc.h>
 
 #include <charconv>
 #include <cmath>
@@ -12,12 +19,6 @@
 #include <string_view>
 #include <thread>
 #include <utility>
-
-#include "slipstream/analytics/vwap.h"
-#include "slipstream/codec/decoder.h"
-#include "slipstream/matching_engine.h"
-#include "transport/tcp.h"
-#include "utils/spsc.h"
 
 namespace slipstream::decoder {
 template <typename T>
@@ -109,14 +110,16 @@ class SlipstreamSession {
         std::move(order_entry_connection_result.value())};
     decoder::Decoder<Message> decoder{};
     th_market_data_in_ = std::thread([&, this] {
+      std::cout << "Waiting for market data client connection" << std::endl;
       auto connection = market_data_listener.Accept();
       if (!connection) {
         std::cerr << "Error accepting market data connection: "
                   << connection.error().message() << '\n';
         return;
       }
-      auto result = RunReceiveLoop(*connection, decoder,
-                                   market_data_in_, symbol_);
+      std::cout << "Connected to market data client" << std::endl;
+      auto result =
+          RunReceiveLoop(*connection, decoder, market_data_in_, symbol_);
       if (!result.has_value()) {
         std::cerr << "Error running market data receive loop: "
                   << result.error() << '\n';
@@ -124,14 +127,16 @@ class SlipstreamSession {
     });
 
     th_order_entry_in_ = std::thread([&, this] {
+      std::cout << "Waiting for order entry client connection" << std::endl;
       auto connection = order_entry_listener.Accept();
       if (!connection) {
         std::cerr << "Error accepting order entry connection: "
                   << connection.error().message() << '\n';
         return;
       }
-      auto result = RunReceiveLoop(*connection, decoder,
-                                   order_entry_in_, symbol_);
+      std::cout << "Connected to order entry client" << std::endl;
+      auto result =
+          RunReceiveLoop(*connection, decoder, order_entry_in_, symbol_);
       if (!result.has_value()) {
         std::cerr << "Error running order entry receive loop: "
                   << result.error() << '\n';
@@ -314,13 +319,6 @@ int main(int argc, char* argv[]) {
   transport::Medium transport_medium =
       transport::ParseTransportMedium(transport_medium_str);
 
-  // validate file path
-  // if (auto result = ValidateFilePath(argv[1]); !result.has_value()) {
-  //   std::cerr << "Error found with provided file path: " << result.error();
-  //   return 1;
-  // }
-
-  // TODO: maybe these should come from slipstream server
   // get session start timestamp
   const auto timestamp_ns = static_cast<slipstream::TimestampNs>(
       std::chrono::duration_cast<std::chrono::nanoseconds>(

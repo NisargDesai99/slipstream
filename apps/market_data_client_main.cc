@@ -1,3 +1,6 @@
+#include <session/market_data_session.h>
+#include <transport/tcp.h>
+
 #include <cstdint>
 #include <cxxopts.hpp>
 #include <expected>
@@ -6,9 +9,6 @@
 #include <iostream>
 #include <string>
 #include <utility>
-
-#include "session/market_data_session.h"
-#include "transport/tcp.h"
 
 std::expected<std::filesystem::path, std::string> ValidateFilePath(
     const std::string& path_str) {
@@ -74,8 +74,8 @@ int main(int argc, char* argv[]) {
 
   std::cout << "Creating Market Data session" << std::endl;
   transport::Endpoint endpoint{host, port};
-  auto create_session =
-      market_data::MarketDataSession::CreateMarketDataSession(csv_path, endpoint);
+  auto create_session = market_data::MarketDataSession::CreateMarketDataSession(
+      csv_path, endpoint);
   if (!create_session) {
     std::cerr << std::format("Error starting Order Entry session: {}",
                              create_session.error())

@@ -4,17 +4,17 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <transport/endpoint.h>
+#include <transport/fd.h>
 #include <unistd.h>
 #include <utils/spsc.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cerrno>
-#include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <expected>
 #include <functional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -23,110 +23,7 @@
 
 namespace transport {
 
-enum class Medium {
-  TCP,
-  gRPC,
-  UDPMulticast,
-};
-
-inline Medium ParseTransportMedium(const std::string transport_medium) {
-  std::string normalized = transport_medium;
-  for (char& ch : normalized) {
-    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-  }
-  const bool has_tcp = normalized.contains("tcp");
-  const bool has_grpc = normalized.contains("grpc");
-  const bool has_udp_multicast = normalized.contains("udp-multicast");
-  if (static_cast<int>(has_tcp) + static_cast<int>(has_grpc) +
-          static_cast<int>(has_udp_multicast) >
-      1) {
-    throw std::invalid_argument("Ambiguous transport medium '" +
-                                transport_medium + "'");
-  }
-  if (has_tcp) {
-    return Medium::TCP;
-  }
-  if (has_grpc) {
-    return Medium::gRPC;
-  }
-  if (has_udp_multicast) {
-    return Medium::UDPMulticast;
-  }
-  throw std::invalid_argument(
-      "Invalid transport medium '" + transport_medium +
-      "' provided: expected a name containing tcp, grpc, or udp-multicast");
-}
-
-// Exactly one object owns each descriptor, including accepted connections.
-class Fd {
- public:
-  explicit Fd(const int fd = -1) : fd_(fd) {
-    // TODO: throw if fd == -1 still?
-  }
-  Fd(const Fd&) = delete;
-  Fd& operator=(const Fd&) = delete;
-  Fd(Fd&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
-  Fd& operator=(Fd&& other) noexcept {
-    if (this == &other) return *this;
-    fd_ = std::exchange(other.fd_, -1);
-    return *this;
-  }
-  ~Fd() {
-    if (fd_ >= 0) {
-      close(fd_);
-    }
-  }
-
-  int get() const { return fd_; }
-
- private:
-  int fd_{-1};
-};
-
 constexpr std::size_t kRecvBufferSize = 1024;
-
-class Endpoint {
- public:
-  // TODO: might be dead code now, remove?
-  static std::expected<Endpoint, std::string> ParseEndpoint(
-      std::string_view host_port) {
-    const auto separator = host_port.find(':');
-    if (separator == std::string_view::npos || separator == 0 ||
-        separator + 1 == host_port.size()) {
-      return std::unexpected("expected IPv4:port, for example 127.0.0.1:9000");
-    }
-
-    std::string host{host_port.substr(0, separator)};
-    in_addr address{};
-    if (host.find('\0') != std::string::npos ||
-        ::inet_pton(AF_INET, host.c_str(), &address) != 1) {
-      return std::unexpected("host must be a numeric IPv4 address");
-    }
-
-    const auto port_text = host_port.substr(separator + 1);
-    std::uint16_t port{};
-    const char* end = port_text.data() + port_text.size();
-    const auto [ptr, error] = std::from_chars(port_text.data(), end, port);
-    if (error != std::errc{} || ptr != end || port == 0) {
-      return std::unexpected("port must be an integer in [1, 65535]");
-    }
-
-    return Endpoint{std::move(host), port};
-  }
-
-  Endpoint() = default;
-  Endpoint(const std::string_view host, const std::uint16_t port)
-      : host_{std::move(host)}, port_{port} {}
-
-  [[nodiscard]] std::string_view host() const noexcept { return host_; }
-  [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
-  std::string& host() noexcept { return host_; }
-  std::uint16_t& port() noexcept { return port_; }
-
- private:
-  std::string host_;
-  std::uint16_t port_;
-};
 
 class TcpConnection {
  public:
@@ -204,6 +101,7 @@ class TcpConnection {
         // TODO: this should not return here. It should deserialize the message.
         // Or should I let the caller handle deserialize?
         current_buffer_size += received;
+        std::cout << std::format("Received {} bytes", received) << std::endl;
 
         return static_cast<std::size_t>(received);
       }
