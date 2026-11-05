@@ -5,7 +5,6 @@ add_executable(slipstream
 
 add_executable(market_data_client
         market_data_client_main.cc
-        ../include/transport/transport_old.h
 )
 
 add_executable(order_entry_client
