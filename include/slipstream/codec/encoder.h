@@ -2,6 +2,7 @@
 #define SLIPSTREAM_WIRE_ENCODER_H
 
 #include <slipstream/market_data.h>
+#include <session/sync_control.h>
 #include <slipstream/order_entry.h>
 
 #include <cstddef>
@@ -35,10 +36,21 @@ std::expected<std::size_t, EncodeError> Encode(
     const market_data::MarketDataMessage& message,
     std::span<std::byte> destination);
 
-// TODO: implement this function in cc file
 std::expected<std::size_t, EncodeError> Encode(
     const order_entry::OrderEntryMessage& message,
     std::span<std::byte> destination);
+
+std::expected<std::size_t, EncodeError> Encode(
+    const synchronization::Ready& message, std::span<std::byte> destination);
+
+std::expected<std::size_t, EncodeError> Encode(
+    const synchronization::Start& message, std::span<std::byte> destination);
+
+std::expected<std::size_t, EncodeError> Encode(
+    const synchronization::StartAck& message, std::span<std::byte> destination);
+
+std::expected<std::size_t, EncodeError> Encode(
+    const order_entry::ExecReport& message, std::span<std::byte> destination);
 
 }  // namespace slipstream::encoder
 

@@ -7,6 +7,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <queue>
 #include <string>
 
 // TODO: standardize error codes
@@ -25,10 +26,15 @@ class CsvWrapper {
 
   [[nodiscard]] bool IsExhausted() const noexcept { return exhausted_; }
 
+  [[nodiscard]] TimestampNs FirstTimestampNs() const { return first_timestamp_ns_; }
+  [[nodiscard]] std::uint64_t DatasetHash() const { return dataset_hash_; }
+
  private:
   const std::filesystem::path filepath_;
   csv::CSVReader reader_;
   bool exhausted_ = false;
+  TimestampNs first_timestamp_ns_ = 0;
+  std::uint64_t dataset_hash_ = 0;
 
   // needed to calculate timestamp in nanoseconds for our given CSV timestamps
   // since those only give HH:MM:SS.mmm

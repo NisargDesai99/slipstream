@@ -4,7 +4,7 @@ add_subdirectory(replay)
 
 add_library(slipstream_matching_engine
         matching_engine.cc
-        ${PROJECT_SOURCE_DIR}/include/slipstream/matching_engine.h
+        ${PROJECT_SOURCE_DIR}/include/slipstream/analytics/matching_engine.h
 )
 
 add_library(Slipstream::matching_engine ALIAS slipstream_matching_engine)

@@ -1,18 +1,26 @@
-add_library(slipstream_session
-        market_data_session.cc
-        order_entry_session.cc
-        ${PROJECT_SOURCE_DIR}/include/session/market_data_session.h
-        ${PROJECT_SOURCE_DIR}/include/session/order_entry_session.h
-)
+ find_package(Threads REQUIRED)
 
-add_library(Slipstream::session ALIAS slipstream_session)
+ add_library(slipstream_session
+         market_data_session.cc
+         order_entry_session.cc
+         framed_connection.cc
+         replay_sync.cc
+         ${PROJECT_SOURCE_DIR}/include/session/market_data_session.h
+         ${PROJECT_SOURCE_DIR}/include/session/order_entry_session.h
+         ${PROJECT_SOURCE_DIR}/include/session/sync_control.h
+ )
 
-target_include_directories(slipstream_session
-        PUBLIC
-        "${PROJECT_SOURCE_DIR}/include"
-)
+ add_library(Slipstream::session ALIAS slipstream_session)
 
-target_link_libraries(slipstream_session
-        PUBLIC
-        Slipstream::replay
-)
+ target_include_directories(slipstream_session
+         PUBLIC
+         "${PROJECT_SOURCE_DIR}/include"
+ )
+
+ target_link_libraries(slipstream_session
+         PUBLIC
+         Slipstream::replay
+         Slipstream::codec
+         Slipstream::transport
+         Threads::Threads
+ )

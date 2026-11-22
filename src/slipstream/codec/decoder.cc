@@ -434,6 +434,8 @@ std::expected<bool, DecodeError> Decode(
       return DecodeAs<market_data::Heartbeat>(bytes, message_out);
     case frame::MessageType::SessionControl:
       return DecodeAs<market_data::SessionControl>(bytes, message_out);
+    default:
+      return std::unexpected(DecodeError::InvalidMessageType);
   }
   return std::unexpected(DecodeError::InvalidMessageType);
 }
@@ -451,7 +453,129 @@ std::expected<bool, DecodeError> Decode(
       return DecodeAs<order_entry::NewOrder>(bytes, message_out);
     case frame::MessageType::ExecReport:
       return DecodeAs<order_entry::ExecReport>(bytes, message_out);
+    default:
+      return std::unexpected(DecodeError::InvalidMessageType);
   }
+}
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, synchronization::Ready& message) {
+  constexpr auto body_size = synchronization::Ready::kBodySize;
+  if (bytes.size() != frame::kFrameHeaderSize + body_size) {
+    return std::unexpected(DecodeError::UnexpectedMessageSize);
+  }
+  std::size_t offset = 0;
+  frame::FrameHeader header{};
+  if (auto result = DecodeFrameHeader(bytes, offset, header); !result) {
+    return std::unexpected(result.error());
+  }
+  if (header.version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+  if (header.body_len != body_size) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+  if (header.message_type != static_cast<std::uint8_t>(synchronization::Ready::kMessageType)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+  const auto first_csv_ts_ns = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const auto dataset_hash = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  if (!first_csv_ts_ns || !dataset_hash) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+  message = {*first_csv_ts_ns, *dataset_hash};
+  return true;
+}
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, synchronization::Start& message) {
+  constexpr auto body_size = synchronization::Start::kBodySize;
+  if (bytes.size() != frame::kFrameHeaderSize + body_size) {
+    return std::unexpected(DecodeError::UnexpectedMessageSize);
+  }
+  std::size_t offset = 0;
+  frame::FrameHeader header{};
+  if (auto result = DecodeFrameHeader(bytes, offset, header); !result) {
+    return std::unexpected(result.error());
+  }
+  if (header.version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+  if (header.body_len != body_size) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+  if (header.message_type != static_cast<std::uint8_t>(synchronization::Start::kMessageType)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+  const auto run_id = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const auto first_csv_ts_ns = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const auto start_at_unix_ns = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  if (!run_id || !first_csv_ts_ns || !start_at_unix_ns) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+  message = {*run_id, *first_csv_ts_ns, *start_at_unix_ns};
+  return true;
+}
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, synchronization::StartAck& message) {
+  constexpr auto body_size = synchronization::StartAck::kBodySize;
+  if (bytes.size() != frame::kFrameHeaderSize + body_size) {
+    return std::unexpected(DecodeError::UnexpectedMessageSize);
+  }
+  std::size_t offset = 0;
+  frame::FrameHeader header{};
+  if (auto result = DecodeFrameHeader(bytes, offset, header); !result) {
+    return std::unexpected(result.error());
+  }
+  if (header.version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+  if (header.body_len != body_size) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+  if (header.message_type != static_cast<std::uint8_t>(synchronization::StartAck::kMessageType)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+  const auto run_id = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  if (!run_id) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+  message = {*run_id};
+  return true;
+}
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, order_entry::ExecReport& message) {
+  constexpr auto body_size = frame::kExecReportBodySize;
+  if (bytes.size() != frame::kFrameHeaderSize + body_size) {
+    return std::unexpected(DecodeError::UnexpectedMessageSize);
+  }
+  std::size_t offset = 0;
+  frame::FrameHeader header{};
+  if (auto result = DecodeFrameHeader(bytes, offset, header); !result) {
+    return std::unexpected(result.error());
+  }
+  if (header.version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+  if (header.body_len != body_size) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+  if (header.message_type != static_cast<std::uint8_t>(frame::MessageType::ExecReport)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+  const auto client_order_id = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const auto ts_ns = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  const auto status = ReadLittleEndian<std::uint8_t>(bytes, offset);
+  const auto filled_qty = ReadLittleEndian<std::uint32_t>(bytes, offset);
+  const auto avg_px = ReadLittleEndian<std::int64_t>(bytes, offset);
+  const auto reason_code = ReadLittleEndian<std::uint8_t>(bytes, offset);
+  if (!client_order_id || !ts_ns || !status || !filled_qty || !avg_px || !reason_code) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+  message = {*client_order_id, *ts_ns, *status, *filled_qty, *avg_px, *reason_code};
+  return true;
 }
 
 }  // namespace slipstream::decoder

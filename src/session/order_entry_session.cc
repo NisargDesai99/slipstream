@@ -1,6 +1,7 @@
 #include "session/order_entry_session.h"
 
 #include <slipstream/types.h>
+#include <session/replay_sender.h>
 
 #include <chrono>
 #include <format>
@@ -40,17 +41,16 @@ OrderEntrySession::CreateOrderEntrySession(
                            std::move(connect_result.value())};
 }
 
-void OrderEntrySession::Run() {
-  int batch_number = 0;
-  while (!csv_.IsExhausted()) {
-    std::cout << std::format("Reading batch #{}", batch_number) << std::endl;
-    if (auto read_result = csv_.ReadTrades(kCsvBatchSize, transport_queue_);
-        !read_result) {
-      std::cerr << "Failed to read more data from given CSV file" << std::endl;
-      return;
-    }
-    // read items from queue and send based on time difference
-    batch_number++;
+std::expected<void, std::string> OrderEntrySession::Run() {
+  try {
+    slipstream::session::SendReplay(csv_, connection_, transport_queue_, [&] {
+      auto result = csv_.ReadTrades(kCsvBatchSize, transport_queue_);
+      if (!result) throw std::runtime_error(result.error());
+    });
+    return {};
+  } catch (const std::exception& error) {
+    connection_.Shutdown();
+    return std::unexpected(error.what());
   }
 }
 

@@ -1,4 +1,6 @@
 #include <replay/csv_wrapper.h>
+#include <fstream>
+#include <array>
 #include <slipstream/market_data.h>
 #include <slipstream/types.h>
 
@@ -131,8 +133,32 @@ std::expected<CsvWrapper, std::string> CsvWrapper::CreateCsvWrapper(
       .header_row(20)
       .variable_columns(csv::VariableColumnPolicy::THROW)
       .threading(false);
-  auto reader = csv::CSVReader{path, format};
-  return CsvWrapper{path, std::move(reader), session_midnight_time_ns};
+  try {
+    // Inspect the first row before either client filters by type or symbol.
+    csv::CSVReader probe{path, format};
+    csv::CSVRow first;
+    if (!probe.read_row(first)) return std::unexpected("CSV contains no data rows");
+    auto timestamp = ParseTimestamp(first["Timestamp"].get_sv(), session_midnight_time_ns);
+    if (!timestamp) return std::unexpected(timestamp.error());
+
+    std::ifstream input{std::string{path}, std::ios::binary};
+    if (!input) return std::unexpected("Cannot open CSV for dataset identification");
+    std::uint64_t hash = 14695981039346656037ULL;
+    std::array<char, 8192> buffer{};
+    while (input.read(buffer.data(), buffer.size()) || input.gcount() > 0) {
+      for (std::streamsize i = 0; i < input.gcount(); ++i) {
+        hash ^= static_cast<unsigned char>(buffer[static_cast<std::size_t>(i)]);
+        hash *= 1099511628211ULL;
+      }
+    }
+    if (input.bad()) return std::unexpected("Failed to read CSV for dataset identification");
+    CsvWrapper result{path, csv::CSVReader{path, format}, session_midnight_time_ns};
+    result.first_timestamp_ns_ = *timestamp;
+    result.dataset_hash_ = hash;
+    return result;
+  } catch (const std::exception& error) {
+    return std::unexpected(std::string{"Cannot prepare replay: "} + error.what());
+  }
 }
 
 // TODO: look for a way to deduplicate these

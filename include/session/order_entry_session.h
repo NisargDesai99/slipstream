@@ -17,7 +17,7 @@ class OrderEntrySession {
       std::string_view csv_path,
       const transport::Endpoint& order_entry_endpoint);
 
-  void Run();
+  std::expected<void, std::string> Run();
 
  private:
   static constexpr int kCsvBatchSize = 50;

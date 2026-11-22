@@ -2,6 +2,7 @@
 #define SLIPSTREAM_WIRE_DECODER_H
 
 #include <slipstream/market_data.h>
+#include <session/sync_control.h>
 #include <slipstream/order_entry.h>
 
 #include <cstddef>
@@ -67,14 +68,21 @@ std::expected<bool, DecodeError> Decode(
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         order_entry::NewOrder& new_order_out);
 
-// TODO: implement this in cc file
 std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
                                         order_entry::ExecReport& exec_report);
 
-// TODO: implement this in cc file
 std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     order_entry::OrderEntryMessage& order_entry_message);
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, synchronization::Ready& message);
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, synchronization::Start& message);
+
+std::expected<bool, DecodeError> Decode(
+    const std::span<const std::byte>& bytes, synchronization::StartAck& message);
 
 }  // namespace slipstream::decoder
 

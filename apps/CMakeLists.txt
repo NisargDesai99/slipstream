@@ -1,6 +1,5 @@
 add_executable(slipstream
         slipstream_main.cc
-        ../include/utils/spsc.h
 )
 
 add_executable(market_data_client
@@ -13,6 +12,7 @@ add_executable(order_entry_client
 
 target_link_libraries(slipstream
         PRIVATE Slipstream::codec
+        Slipstream::session
         Slipstream::analytics
         Slipstream::matching_engine
         cxxopts::cxxopts

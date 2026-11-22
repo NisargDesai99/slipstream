@@ -3,7 +3,7 @@
 
 #include <unistd.h>
 
-#include <algorithm>
+#include <utility>
 
 namespace transport {
 // Exactly one object owns each descriptor, including accepted connections.
@@ -15,6 +15,7 @@ class Fd {
   Fd(Fd&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
   Fd& operator=(Fd&& other) noexcept {
     if (this == &other) return *this;
+    if (fd_ >= 0) close(fd_);
     fd_ = std::exchange(other.fd_, -1);
     return *this;
   }

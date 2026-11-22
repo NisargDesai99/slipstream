@@ -7,14 +7,15 @@
 #include <transport/endpoint.h>
 #include <transport/fd.h>
 #include <unistd.h>
-#include <utils/spsc.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -86,36 +87,30 @@ class TcpConnection {
   TcpConnection(TcpConnection&&) noexcept = default;
   TcpConnection& operator=(TcpConnection&&) noexcept = default;
 
-  void SendAll(std::string_view bytes);
+  using Deadline = std::chrono::steady_clock::time_point;
 
-  // Receive into the caller's buffer; report bytes received, EOF, or error.
-  template <typename T>
-  std::expected<std::size_t, std::error_code> Receive(
-      utils::SPSC<T>& spsc, const std::string_view trade_symbol,
-      const std::function<void(const T&)>& on_message) {
-    char buffer[kRecvBufferSize];
-    int current_buffer_size = 0;
-    while (true) {
-      if (ssize_t received = recv(socket_.get(), buffer, 1024, 0);
-          received >= 0) {
-        // TODO: this should not return here. It should deserialize the message.
-        // Or should I let the caller handle deserialize?
-        current_buffer_size += received;
-        std::cout << std::format("Received {} bytes", received) << std::endl;
+  std::expected<std::size_t, std::error_code> ReceiveSome(
+      std::span<std::byte> destination, Deadline deadline = Deadline::max());
 
-        return static_cast<std::size_t>(received);
-      }
-      if (errno == EINTR) {
-        continue;  // Interrupted by a signal; retry.
-      }
-      const int error = errno;
-      return std::unexpected(std::error_code(error, std::generic_category()));
-    }
+  std::expected<void, std::error_code> SendAll(
+      std::span<const std::byte> bytes, Deadline deadline = Deadline::max());
+
+  std::expected<void, std::error_code> SendAll(std::string_view bytes) {
+    return SendAll(std::as_bytes(std::span{bytes.data(), bytes.size()}));
   }
+
+  // Wake blocked readers/writers. The owning Fd closes after workers join.
+  void Shutdown() noexcept { shutdown(socket_.get(), SHUT_RDWR); }
 
  private:
   friend class TcpListener;
+
   Fd socket_;  // Already closes its descriptor automatically.
+
+  // Each direction has one worker. Startup and feed reads are sequential.
+  bool receive_timeout_enabled_ = false;
+  bool send_timeout_enabled_ = false;
+
   explicit TcpConnection(Fd socket) : socket_(std::move(socket)) {}
 };
 
@@ -123,7 +118,7 @@ class TcpListener {
  public:
   static std::expected<TcpListener, std::error_code> Listen(
       const Endpoint& local) {
-    Fd socket_fd = Fd{socket(AF_INET, SOCK_STREAM, 0)};
+    auto socket_fd = Fd{socket(AF_INET, SOCK_STREAM, 0)};
     if (socket_fd.get() < 0) {
       return std::unexpected(std::error_code(errno, std::generic_category()));
     }
@@ -157,21 +152,7 @@ class TcpListener {
 
   // Block until a client connects. The returned connection owns a new socket;
   // this listener remains open for subsequent Accept() calls.
-  std::expected<TcpConnection, std::error_code> Accept() {
-    while (true) {
-      const int fd = accept(socket_.get(), nullptr, nullptr);
-      if (fd >= 0) {
-        return TcpConnection{Fd(fd)};
-      }
-
-      const int error = errno;
-      if (error == EINTR) {
-        continue;
-      }
-
-      return std::unexpected(std::error_code(error, std::generic_category()));
-    }
-  }
+  std::expected<TcpConnection, std::error_code> Accept();
 
  private:
   Fd socket_;

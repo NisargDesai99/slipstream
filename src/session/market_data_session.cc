@@ -1,5 +1,6 @@
 #include "session/market_data_session.h"
 
+#include <session/replay_sender.h>
 #include <slipstream/types.h>
 
 #include <chrono>
@@ -13,8 +14,6 @@ std::expected<MarketDataSession, std::string>
 MarketDataSession::CreateMarketDataSession(
     const std::string_view csv_path,
     const transport::Endpoint& market_data_endpoint) {
-  // TODO: maybe these should come from slipstream server
-  // get session start timestamp
   const auto timestamp_ns = static_cast<slipstream::TimestampNs>(
       std::chrono::duration_cast<std::chrono::nanoseconds>(
           std::chrono::floor<std::chrono::days>(
@@ -42,19 +41,16 @@ MarketDataSession::CreateMarketDataSession(
                            std::move(connect_result.value())};
 }
 
-void MarketDataSession::Run() {
-  int batch_number = 0;
-  while (!csv_.IsExhausted()) {
-    std::cout << std::format("Reading batch #{}", batch_number) << std::endl;
-    if (auto read_result = csv_.ReadQuotes(kCsvBatchSize, transport_queue_);
-        !read_result) {
-      std::cerr << "Failed to read more data from given CSV file" << std::endl;
-      return;
-    }
-
-    // read items from queue and send based on time difference
-
-    batch_number++;
+std::expected<void, std::string> MarketDataSession::Run() {
+  try {
+    slipstream::session::SendReplay(csv_, connection_, transport_queue_, [&] {
+      auto result = csv_.ReadQuotes(kCsvBatchSize, transport_queue_);
+      if (!result) throw std::runtime_error(result.error());
+    });
+    return {};
+  } catch (const std::exception& error) {
+    connection_.Shutdown();
+    return std::unexpected(error.what());
   }
 }
 

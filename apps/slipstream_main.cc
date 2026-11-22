@@ -1,12 +1,14 @@
 #include <arpa/inet.h>
+#include <session/replay_sync.h>
+#include <slipstream/analytics/matching_engine.h>
 #include <slipstream/analytics/vwap.h>
 #include <slipstream/codec/decoder.h>
-#include <slipstream/matching_engine.h>
 #include <transport/endpoint.h>
 #include <transport/medium.h>
 #include <transport/tcp.h>
 #include <utils/spsc.h>
 
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cxxopts.hpp>
@@ -20,137 +22,146 @@
 #include <thread>
 #include <utility>
 
-namespace slipstream::decoder {
-template <typename T>
-class Decoder {
- public:
- private:
-};
-}  // namespace slipstream::decoder
-
 namespace slipstream {
 class SlipstreamSession {
  public:
   // Validate and own the configuration; networking starts separately in Run().
-  static std::expected<SlipstreamSession, std::string> CreateSlipstreamSession(
-      const std::string_view symbol, const int max_qty,
-      const double participation_cap, const std::uint64_t vwap_window_ms,
-      const double band_bps, const transport::Medium transport_medium,
-      transport::Endpoint market_data_endpoint,
-      transport::Endpoint order_entry_endpoint) {
+  static std::expected<std::unique_ptr<SlipstreamSession>, std::string>
+  CreateSlipstreamSession(const std::string_view symbol, const int max_qty,
+                          const double participation_cap,
+                          const std::uint64_t vwap_window_ms,
+                          const double band_bps,
+                          const transport::Medium transport_medium,
+                          transport::Endpoint market_data_endpoint,
+                          transport::Endpoint order_entry_endpoint) {
     if (symbol.empty() || symbol.size() > kSymbolSize ||
         symbol.find('\0') != std::string_view::npos) {
       return std::unexpected("symbol must contain 1 to 12 non-null characters");
     }
+
     if (max_qty <= 0) {
       return std::unexpected("max_qty must be positive");
     }
+
     if (!std::isfinite(participation_cap) || participation_cap < 0.0 ||
         participation_cap > 1.0) {
       return std::unexpected("participation_cap must be finite and in [0, 1]");
     }
+
     if (vwap_window_ms == 0) {
       return std::unexpected("vwap_window_ms must be positive");
     }
+
     if (band_bps < 0) {
       return std::unexpected("band_bps must be nonnegative");
     }
 
-    return SlipstreamSession{symbol,
-                             max_qty,
-                             participation_cap,
-                             vwap_window_ms,
-                             band_bps,
-                             transport_medium,
-                             std::move(market_data_endpoint),
-                             std::move(order_entry_endpoint)};
+    return std::unique_ptr<SlipstreamSession>(new SlipstreamSession{
+        symbol, max_qty, participation_cap, vwap_window_ms, band_bps,
+        transport_medium, std::move(market_data_endpoint),
+        std::move(order_entry_endpoint)});
   }
 
-  void Run() {
-    // start loop for market data inputs
-    auto market_data_listen_endpoint =
-        transport::Endpoint{"0.0.0.0", market_data_endpoint_.port()};
-    std::expected<transport::TcpListener, std::error_code>
-        market_data_connection_result =
-            transport::TcpListener::Listen(market_data_listen_endpoint);
-    if (!market_data_connection_result) {
-      const auto& error = market_data_connection_result.error();
-      std::cerr << std::format(
-                       "Error connecting to market data client\nAddress = "
-                       "{}:{} - {} "
-                       "[{}:{}]",
-                       market_data_endpoint_.host(),
-                       market_data_endpoint_.port(), error.message(),
-                       error.category().name(), error.value())
-                << std::endl;
-      return;
+  std::expected<void, std::string> Run() {
+    try {
+      auto md_listener_result = transport::TcpListener::Listen(
+          transport::Endpoint{"0.0.0.0", market_data_endpoint_.port()});
+      if (!md_listener_result) {
+        throw std::system_error(md_listener_result.error(), "MD listen");
+      }
+
+      auto oe_listener_result = transport::TcpListener::Listen(
+          transport::Endpoint{"0.0.0.0", order_entry_endpoint_.port()});
+      if (!oe_listener_result) {
+        throw std::system_error(oe_listener_result.error(), "OE listen");
+      }
+
+      std::cout << "Waiting for both replay clients" << std::endl;
+      auto md_result = md_listener_result->Accept();
+      if (!md_result) {
+        throw std::system_error(md_result.error(), "MD accept");
+      }
+
+      auto oe_result = oe_listener_result->Accept();
+      if (!oe_result) {
+        throw std::system_error(oe_result.error(), "OE accept");
+      }
+
+      auto& md = *md_result;
+      auto& oe = *oe_result;
+      session::FramedConnection md_frames{md};
+      session::FramedConnection oe_frames{oe};
+
+      std::atomic<bool> stopping{false};
+      std::exception_ptr md_error;
+      std::exception_ptr oe_error;
+      std::size_t md_count = 0;
+      std::size_t oe_count = 0;
+
+      const auto shutdown = [&] {
+        stopping.store(true, std::memory_order_release);
+        md.Shutdown();
+        oe.Shutdown();
+      };
+      const auto join = [&] {
+        if (th_market_data_in_.joinable()) {
+          th_market_data_in_.join();
+        }
+        if (th_order_entry_in_.joinable()) {
+          th_order_entry_in_.join();
+        }
+      };
+
+      try {
+        const auto run_id = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
+        const auto deadline =
+            std::chrono::steady_clock::now() + session::kStartupTimeout;
+        session::CoordinateStart(md_frames, oe_frames, run_id, deadline);
+
+        const auto receive =
+            [&](session::FramedConnection& frames, frame::MessageType allowed,
+                utils::SPSC<Message>& queue, std::exception_ptr& error,
+                std::size_t& count) {
+              try {
+                count = RunReceiveLoop(frames, allowed, queue);
+              } catch (...) {
+                if (!stopping.load()) error = std::current_exception();
+              }
+              // Either client completing ends the session, or maybe do a drain?
+              shutdown();
+            };
+        th_market_data_in_ = std::thread([&, receive] {
+          receive(md_frames, frame::MessageType::Quote, market_data_in_,
+                  md_error, md_count);
+        });
+        th_order_entry_in_ = std::thread([&, receive] {
+          receive(oe_frames, frame::MessageType::Trade, order_entry_in_,
+                  oe_error, oe_count);
+        });
+
+        RunEngine();
+        join();
+
+        if (md_error) {
+          std::rethrow_exception(md_error);
+        }
+        if (oe_error) {
+          std::rethrow_exception(oe_error);
+        }
+      } catch (...) {
+        shutdown();
+        join();
+        throw;
+      }
+      std::cout << "Replay connections closed; received " << md_count
+                << " quotes and " << oe_count << " intents" << std::endl;
+      return {};
+    } catch (const std::exception& error) {
+      return std::unexpected(error.what());
     }
-
-    auto order_entry_listen_endpoint =
-        transport::Endpoint{"0.0.0.0", order_entry_endpoint_.port()};
-    std::expected<transport::TcpListener, std::error_code>
-        order_entry_connection_result =
-            transport::TcpListener::Listen(order_entry_listen_endpoint);
-    if (!order_entry_connection_result) {
-      const auto& error = order_entry_connection_result.error();
-      std::cerr << std::format(
-                       "Error connecting to order entry client\nAddress = "
-                       "{}:{} - {} "
-                       "[{}:{}]",
-                       order_entry_endpoint_.host(),
-                       order_entry_endpoint_.port(), error.message(),
-                       error.category().name(), error.value())
-                << std::endl;
-      return;
-    }
-
-    transport::TcpListener market_data_listener{
-        std::move(market_data_connection_result.value())};
-    transport::TcpListener order_entry_listener{
-        std::move(order_entry_connection_result.value())};
-    decoder::Decoder<Message> decoder{};
-    th_market_data_in_ = std::thread([&, this] {
-      std::cout << "Waiting for market data client connection" << std::endl;
-      auto connection = market_data_listener.Accept();
-      if (!connection) {
-        std::cerr << "Error accepting market data connection: "
-                  << connection.error().message() << '\n';
-        return;
-      }
-      std::cout << "Connected to market data client" << std::endl;
-      auto result =
-          RunReceiveLoop(*connection, decoder, market_data_in_, symbol_);
-      if (!result.has_value()) {
-        std::cerr << "Error running market data receive loop: "
-                  << result.error() << '\n';
-      }
-    });
-
-    th_order_entry_in_ = std::thread([&, this] {
-      std::cout << "Waiting for order entry client connection" << std::endl;
-      auto connection = order_entry_listener.Accept();
-      if (!connection) {
-        std::cerr << "Error accepting order entry connection: "
-                  << connection.error().message() << '\n';
-        return;
-      }
-      std::cout << "Connected to order entry client" << std::endl;
-      auto result =
-          RunReceiveLoop(*connection, decoder, order_entry_in_, symbol_);
-      if (!result.has_value()) {
-        std::cerr << "Error running order entry receive loop: "
-                  << result.error() << '\n';
-      }
-    });
-
-    th_order_entry_out_ = std::thread{[&] { RunSendLoop(); }};
-    th_engine_thread_ = std::thread([&] { RunEngine(); });
-
-    // Keep the local listeners and decoder alive until their workers finish.
-    th_market_data_in_.join();
-    th_order_entry_in_.join();
-    th_order_entry_out_.join();
-    th_engine_thread_.join();
   }
 
  private:
@@ -175,21 +186,39 @@ class SlipstreamSession {
 
   using Message = std::variant<market_data::MarketDataMessage,
                                order_entry::OrderEntryMessage>;
-  std::expected<void, std::string> RunReceiveLoop(
-      transport::TcpConnection& connection,
-      const decoder::Decoder<Message>& decoder, utils::SPSC<Message>& queue,
-      std::string trade_symbol) {
-    std::cout << "Running receive loop" << std::endl;
-    auto result = connection.Receive<Message>(
-        queue, trade_symbol, [&](const Message& message) {
-          // Handle message.
-          std::cout << "Handling message" << std::endl;
-          queue.Push(message);
-        });
-    if (!result) {
-      return std::unexpected(result.error().message());
+  std::size_t RunReceiveLoop(session::FramedConnection& connection,
+                             frame::MessageType allowed,
+                             utils::SPSC<Message>& queue) {
+    std::size_t count = 0;
+    while (auto bytes = connection.Read()) {
+      const auto type = static_cast<frame::MessageType>((*bytes)[2]);
+      if (type != allowed && type != frame::MessageType::Heartbeat &&
+          type != frame::MessageType::SessionControl) {
+        throw std::runtime_error("Unexpected message on replay connection");
+      }
+      market_data::MarketDataMessage decoded;
+      if (auto result = decoder::Decode(*bytes, decoded); !result) {
+        throw std::runtime_error(
+            std::string{decoder::to_string(result.error())});
+      }
+      if (type == allowed) ++count;
+      if (const auto* control =
+              std::get_if<market_data::SessionControl>(&decoded);
+          control && control->state == market_data::SessionState::Close)
+        break;
+      const bool relevant = std::visit(
+          [&](const auto& message) {
+            if constexpr (requires { message.symbol; }) {
+              Symbol wanted{};
+              std::copy(symbol_.begin(), symbol_.end(), wanted.begin());
+              return message.symbol == wanted;
+            }
+            return true;
+          },
+          decoded);
+      if (relevant) queue.Push(Message{decoded});
     }
-    return {};
+    return count;
   }
 
   void RunSendLoop() {
@@ -203,7 +232,17 @@ class SlipstreamSession {
     //  * matching engine
     //  * vwap generation
     //  * trade validation
-    std::cout << "Ran Engine" << std::endl;
+    std::cout << "Running Engine" << std::endl;
+    std::cout
+        << std::format(
+               "Symbol = {}\nMax Qty = {}\nParticipation cap = {}\nVWAP "
+               "Window ms = {}\nBand bps = {}\nTransport Medium = "
+               "{}\nMarket Data Endpoint = {}:{}\nOrder Entry Endpoint = {}:{}",
+               symbol_, max_qty_, participation_cap_, vwap_window_ms_,
+               band_bps_, transport::ToString(transport_medium_),
+               market_data_endpoint_.host(), market_data_endpoint_.port(),
+               order_entry_endpoint_.host(), order_entry_endpoint_.port())
+        << std::endl;
   }
 
   // instrument to trade
@@ -236,8 +275,6 @@ class SlipstreamSession {
   // threads that will work on the queues above ^
   std::thread th_market_data_in_;
   std::thread th_order_entry_in_;
-  std::thread th_order_entry_out_;
-  std::thread th_engine_thread_;
 
   // VWAP implementation
   analytics::Vwap vwap_;
@@ -319,25 +356,21 @@ int main(int argc, char* argv[]) {
   transport::Medium transport_medium =
       transport::ParseTransportMedium(transport_medium_str);
 
-  // get session start timestamp
-  const auto timestamp_ns = static_cast<slipstream::TimestampNs>(
-      std::chrono::duration_cast<std::chrono::nanoseconds>(
-          std::chrono::floor<std::chrono::days>(
-              std::chrono::system_clock::now())
-              .time_since_epoch())
-          .count());
-
-  std::expected<slipstream::SlipstreamSession, std::string> session_result =
-      slipstream::SlipstreamSession::CreateSlipstreamSession(
-          symbol, max_qty, participation_cap, vwap_window_ms, band_bps,
-          transport_medium, market_data_endpoint, order_entry_endpoint);
-  if (!session_result.has_value()) {
-    std::cerr << "Error creating Slipstream session" << std::endl;
+  auto session_result = slipstream::SlipstreamSession::CreateSlipstreamSession(
+      symbol, max_qty, participation_cap, vwap_window_ms, band_bps,
+      transport_medium, market_data_endpoint, order_entry_endpoint);
+  if (!session_result) {
+    std::cerr << std::format("Error creating Slipstream session: {}",
+                             session_result.error())
+              << std::endl;
     return 1;
   }
 
-  slipstream::SlipstreamSession session = std::move(session_result.value());
-  session.Run();
+  auto& session = *session_result.value();
+  if (auto result = session.Run(); !result) {
+    std::cerr << "Slipstream session failed: " << result.error() << '\n';
+    return 1;
+  }
 
   return 0;
 }

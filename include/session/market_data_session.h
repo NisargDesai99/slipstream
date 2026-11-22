@@ -17,7 +17,7 @@ class MarketDataSession {
       std::string_view csv_path,
       const transport::Endpoint& market_data_endpoint);
 
-  void Run();
+  std::expected<void, std::string> Run();
 
  private:
   static constexpr int kCsvBatchSize = 50;

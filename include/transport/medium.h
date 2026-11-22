@@ -13,6 +13,18 @@ enum class Medium {
   UDPMulticast,
 };
 
+constexpr std::string_view ToString(Medium medium) noexcept {
+  switch (medium) {
+    case Medium::TCP:
+      return "tcp";
+    case Medium::gRPC:
+      return "grpc";
+    case Medium::UDPMulticast:
+      return "udp-multicast";
+  }
+  return "unknown";
+}
+
 inline Medium ParseTransportMedium(const std::string& transport_medium) {
   std::string normalized = transport_medium;
   for (char& ch : normalized) {

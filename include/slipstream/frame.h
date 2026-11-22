@@ -13,6 +13,9 @@ enum class MessageType : uint8_t {
   SessionControl = 4,
   NewOrder = 10,
   ExecReport = 11,
+  ReplayReady = 20,
+  ReplayStart = 21,
+  ReplayStartAck = 22,
 };
 
 inline constexpr std::size_t kFrameHeaderSize = 4;

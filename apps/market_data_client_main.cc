@@ -80,12 +80,15 @@ int main(int argc, char* argv[]) {
     std::cerr << std::format("Error starting Order Entry session: {}",
                              create_session.error())
               << std::endl;
-    return 0;
+    return 1;
   }
 
   std::cout << "Starting Market Data client" << std::endl;
   market_data::MarketDataSession session = std::move(create_session.value());
-  session.Run();
+  if (auto result = session.Run(); !result) {
+    std::cerr << "Replay failed: " << result.error() << '\n';
+    return 1;
+  }
 
   // std::size_t num_items_to_process = 10;
   // std::vector<slipstream::market_data::Quote> quotes(10);
