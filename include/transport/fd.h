@@ -10,15 +10,23 @@ namespace transport {
 class Fd {
  public:
   explicit Fd(const int fd = -1) : fd_(fd) {}
+
   Fd(const Fd&) = delete;
   Fd& operator=(const Fd&) = delete;
+
   Fd(Fd&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
+
   Fd& operator=(Fd&& other) noexcept {
-    if (this == &other) return *this;
-    if (fd_ >= 0) close(fd_);
+    if (this == &other) {
+      return *this;
+    }
+    if (fd_ >= 0) {
+      close(fd_);
+    }
     fd_ = std::exchange(other.fd_, -1);
     return *this;
   }
+
   ~Fd() {
     if (fd_ >= 0) {
       close(fd_);

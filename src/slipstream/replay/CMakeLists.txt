@@ -5,9 +5,7 @@ add_library(slipstream_replay
 add_library(Slipstream::replay ALIAS slipstream_replay)
 
 target_link_libraries(slipstream_replay
-        PRIVATE
-        PUBLIC
-        csv
+        PUBLIC csv
 )
 
 target_include_directories(slipstream_replay

@@ -1,10 +1,15 @@
 #ifndef SLIPSTREAM_UTILS_SPSC_H
 #define SLIPSTREAM_UTILS_SPSC_H
 
+#include <atomic>
 #include <bit>
-#include <iostream>
+#include <cstddef>
+#include <expected>
+#include <memory>
 #include <new>
 #include <stdexcept>
+#include <string>
+#include <type_traits>
 
 namespace utils {
 
@@ -27,10 +32,6 @@ class SPSC {
   }
 
   bool Push(const T& item) {
-    std::cout << std::format("Pushing item from tid = {}",
-                             std::this_thread::get_id())
-              << std::endl;
-
     const std::size_t write = write_count_.load(std::memory_order_relaxed);
     const std::size_t read = read_count_.load(std::memory_order_acquire);
 
@@ -44,9 +45,6 @@ class SPSC {
   }
 
   std::expected<T, std::string> Pop() {
-    std::cout << std::format("Popping item from tid = {}",
-                             std::this_thread::get_id())
-              << std::endl;
     const auto read = read_count_.load(std::memory_order_relaxed);
     const auto write = write_count_.load(std::memory_order_acquire);
 

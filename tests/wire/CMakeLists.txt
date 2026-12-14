@@ -6,7 +6,6 @@ add_executable(slipstream_codec_tests
 
 target_link_libraries(slipstream_codec_tests
         PRIVATE
-        Slipstream::codec
         Slipstream::session
         GTest::gtest_main
 )

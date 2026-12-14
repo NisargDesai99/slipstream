@@ -1,8 +1,8 @@
 #ifndef SLIPSTREAM_WIRE_ENCODER_H
 #define SLIPSTREAM_WIRE_ENCODER_H
 
-#include <slipstream/market_data.h>
 #include <session/sync_control.h>
+#include <slipstream/market_data.h>
 #include <slipstream/order_entry.h>
 
 #include <cstddef>
@@ -13,12 +13,10 @@ namespace slipstream::encoder {
 
 enum class EncodeError {
   InvalidDestinationSize,
-  NotImplemented,
 };
 
-// struct EncodeError {
-//   EncodeErrorCode code;
-// };
+std::expected<std::size_t, EncodeError> Encode(
+    const synchronization::Progress& message, std::span<std::byte> destination);
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::Quote& quote, std::span<std::byte> destination);
@@ -27,10 +25,11 @@ std::expected<std::size_t, EncodeError> Encode(
     const market_data::Trade& trade, std::span<std::byte> destination);
 
 std::expected<std::size_t, EncodeError> Encode(
-    const market_data::Heartbeat& trade, std::span<std::byte> destination);
+    const market_data::Heartbeat& heartbeat, std::span<std::byte> destination);
 
 std::expected<std::size_t, EncodeError> Encode(
-    const market_data::SessionControl& trade, std::span<std::byte> destination);
+    const market_data::SessionControl& control,
+    std::span<std::byte> destination);
 
 std::expected<std::size_t, EncodeError> Encode(
     const market_data::MarketDataMessage& message,

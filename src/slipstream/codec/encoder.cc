@@ -7,42 +7,11 @@
 #include <cstring>
 #include <expected>
 #include <span>
+#include <type_traits>
 
 namespace slipstream::encoder {
 
 namespace {
-
-// TODO: see if this class can be used to make the encode functions simpler
-class Writer {
- public:
-  explicit Writer(std::span<std::byte> destination)
-      : destination_{destination} {}
-
-  template <typename Integer>
-    requires std::is_integral_v<Integer>
-  void WriteLittleEndian(Integer value, std::span<std::byte> destination,
-                         std::size_t& offset) {
-    using Unsigned = std::make_unsigned_t<Integer>;
-    Unsigned bits = static_cast<Unsigned>(value);
-    for (std::size_t i{0}; i < sizeof(Integer); ++i) {
-      destination[offset++] =
-          static_cast<std::byte>(bits & static_cast<Unsigned>(0xff));
-      bits >>= 8;
-    }
-  }
-
-  // TODO: implement
-  void WriteBytes(std::span<const std::byte> bytes) {}
-
-  // TODO: implement
-  void WriteByte(std::byte byte) {}
-
-  [[nodiscard]] std::size_t size() const { return offset_; }
-
- private:
-  std::span<std::byte> destination_;
-  std::size_t offset_{0};
-};
 
 template <typename Integer>
   requires std::is_integral_v<Integer>
@@ -221,7 +190,8 @@ std::expected<std::size_t, EncodeError> Encode(
   }
   std::size_t offset = 0;
   WriteLittleEndian(body_size, destination, offset);
-  destination[offset++] = static_cast<std::byte>(synchronization::Ready::kMessageType);
+  destination[offset++] =
+      static_cast<std::byte>(synchronization::Ready::kMessageType);
   destination[offset++] = static_cast<std::byte>(frame::kVersion);
   WriteLittleEndian(message.first_csv_ts_ns, destination, offset);
   WriteLittleEndian(message.dataset_hash, destination, offset);
@@ -236,7 +206,8 @@ std::expected<std::size_t, EncodeError> Encode(
   }
   std::size_t offset = 0;
   WriteLittleEndian(body_size, destination, offset);
-  destination[offset++] = static_cast<std::byte>(synchronization::Start::kMessageType);
+  destination[offset++] =
+      static_cast<std::byte>(synchronization::Start::kMessageType);
   destination[offset++] = static_cast<std::byte>(frame::kVersion);
   WriteLittleEndian(message.run_id, destination, offset);
   WriteLittleEndian(message.first_csv_ts_ns, destination, offset);
@@ -245,14 +216,16 @@ std::expected<std::size_t, EncodeError> Encode(
 }
 
 std::expected<std::size_t, EncodeError> Encode(
-    const synchronization::StartAck& message, std::span<std::byte> destination) {
+    const synchronization::StartAck& message,
+    std::span<std::byte> destination) {
   constexpr auto body_size = synchronization::StartAck::kBodySize;
   if (destination.size() != frame::kFrameHeaderSize + body_size) {
     return std::unexpected(EncodeError::InvalidDestinationSize);
   }
   std::size_t offset = 0;
   WriteLittleEndian(body_size, destination, offset);
-  destination[offset++] = static_cast<std::byte>(synchronization::StartAck::kMessageType);
+  destination[offset++] =
+      static_cast<std::byte>(synchronization::StartAck::kMessageType);
   destination[offset++] = static_cast<std::byte>(frame::kVersion);
   WriteLittleEndian(message.run_id, destination, offset);
   return offset;
@@ -266,7 +239,8 @@ std::expected<std::size_t, EncodeError> Encode(
   }
   std::size_t offset = 0;
   WriteLittleEndian(body_size, destination, offset);
-  destination[offset++] = static_cast<std::byte>(frame::MessageType::ExecReport);
+  destination[offset++] =
+      static_cast<std::byte>(frame::MessageType::ExecReport);
   destination[offset++] = static_cast<std::byte>(frame::kVersion);
   WriteLittleEndian(message.client_order_id, destination, offset);
   WriteLittleEndian(message.ts_ns, destination, offset);
@@ -277,4 +251,19 @@ std::expected<std::size_t, EncodeError> Encode(
   return offset;
 }
 
+std::expected<std::size_t, EncodeError> Encode(
+    const synchronization::Progress& message,
+    std::span<std::byte> destination) {
+  if (destination.size() !=
+      frame::kFrameHeaderSize + synchronization::Progress::kBodySize) {
+    return std::unexpected(EncodeError::InvalidDestinationSize);
+  }
+  std::size_t offset = 0;
+  WriteLittleEndian(synchronization::Progress::kBodySize, destination, offset);
+  destination[offset++] =
+      static_cast<std::byte>(synchronization::Progress::kMessageType);
+  destination[offset++] = static_cast<std::byte>(frame::kVersion);
+  WriteLittleEndian(message.next_ts_ns, destination, offset);
+  return offset;
+}
 }  // namespace slipstream::encoder

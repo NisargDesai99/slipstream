@@ -1,5 +1,14 @@
+#include <sys/socket.h>
 #include <sys/time.h>
+#include <transport/fd.h>
 #include <transport/tcp.h>
+
+#include <cerrno>
+#include <chrono>
+#include <cstddef>
+#include <expected>
+#include <span>
+#include <system_error>
 
 namespace transport {
 namespace {
@@ -32,7 +41,9 @@ std::expected<void, std::error_code> SetTimeout(
 
 std::expected<std::size_t, std::error_code> TcpConnection::ReceiveSome(
     std::span<std::byte> destination, Deadline deadline) {
-  if (destination.empty()) return std::size_t{0};
+  if (destination.empty()) {
+    return std::size_t{0};
+  }
   while (true) {
     if (auto timeout = SetTimeout(socket_.get(), SO_RCVTIMEO, deadline,
                                   receive_timeout_enabled_);
@@ -41,7 +52,9 @@ std::expected<std::size_t, std::error_code> TcpConnection::ReceiveSome(
     }
     const auto received =
         recv(socket_.get(), destination.data(), destination.size(), 0);
-    if (received >= 0) return static_cast<std::size_t>(received);
+    if (received >= 0) {
+      return static_cast<std::size_t>(received);
+    }
     if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK) {
       return std::unexpected(std::error_code(errno, std::generic_category()));
     }
@@ -82,7 +95,9 @@ std::expected<void, std::error_code> TcpConnection::SendAll(
 std::expected<TcpConnection, std::error_code> TcpListener::Accept() {
   while (true) {
     const int fd = accept(socket_.get(), nullptr, nullptr);
-    if (fd >= 0) return TcpConnection{Fd{fd}};
+    if (fd >= 0) {
+      return TcpConnection{Fd{fd}};
+    }
     if (errno != EINTR) {
       return std::unexpected(std::error_code(errno, std::generic_category()));
     }

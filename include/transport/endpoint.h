@@ -5,28 +5,32 @@
 #include <format>
 #include <string>
 #include <string_view>
-#include <utility>
 
 namespace transport {
 
 class Endpoint {
  public:
   Endpoint() = default;
+
   Endpoint(const std::string_view host, const std::uint16_t port)
-      : host_{std::move(host)}, port_{port} {}
+      : host_{host}, port_{port} {}
+
   Endpoint(const Endpoint& other) = default;
   Endpoint(Endpoint&& other) = default;
   Endpoint& operator=(const Endpoint& other) = default;
   Endpoint& operator=(Endpoint&& other) = default;
 
   [[nodiscard]] std::string_view host() const noexcept { return host_; }
+
   [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
+
   std::string& host() noexcept { return host_; }
+
   std::uint16_t& port() noexcept { return port_; }
 
  private:
   std::string host_;
-  std::uint16_t port_;
+  std::uint16_t port_ = 0;
 };
 
 }  // namespace transport

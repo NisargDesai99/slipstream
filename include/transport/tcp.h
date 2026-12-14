@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,8 +22,6 @@
 #include <utility>
 
 namespace transport {
-
-constexpr std::size_t kRecvBufferSize = 1024;
 
 class TcpConnection {
  public:
@@ -102,6 +99,10 @@ class TcpConnection {
   // Wake blocked readers/writers. The owning Fd closes after workers join.
   void Shutdown() noexcept { shutdown(socket_.get(), SHUT_RDWR); }
 
+  void ShutdownRead() noexcept { shutdown(socket_.get(), SHUT_RD); }
+
+  void ShutdownWrite() noexcept { shutdown(socket_.get(), SHUT_WR); }
+
  private:
   friend class TcpListener;
 
@@ -122,8 +123,6 @@ class TcpListener {
     if (socket_fd.get() < 0) {
       return std::unexpected(std::error_code(errno, std::generic_category()));
     }
-
-    // Allow rebinding after a server instance exits?
 
     sockaddr_in address{};
     address.sin_family = AF_INET;
@@ -156,6 +155,7 @@ class TcpListener {
 
  private:
   Fd socket_;
+
   explicit TcpListener(Fd socket) : socket_{std::move(socket)} {}
 };
 }  // namespace transport

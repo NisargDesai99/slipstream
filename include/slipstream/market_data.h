@@ -5,7 +5,8 @@
 #include <slipstream/types.h>
 
 #include <cstddef>
-#include <iostream>
+#include <ostream>
+#include <string>
 #include <variant>
 
 namespace slipstream::market_data {
@@ -50,12 +51,15 @@ struct SessionControl {
   static constexpr frame::MessageType kMessageType =
       frame::MessageType::SessionControl;
 };
+
 using MarketDataMessage = std::variant<Quote, Trade, Heartbeat, SessionControl>;
 
 inline std::ostream& operator<<(std::ostream& os, const Quote& quote) {
   os << "QUOTE::symbol=";
   for (const char& c : quote.symbol) {
-    if (c == '\0') break;
+    if (c == '\0') {
+      break;
+    }
     os << c;
   }
   os << " | timestamp=" << quote.ts_ns;
@@ -69,7 +73,9 @@ inline std::ostream& operator<<(std::ostream& os, const Quote& quote) {
 inline std::ostream& operator<<(std::ostream& os, const Trade& trade) {
   os << "TRADE::symbol=";
   for (const char& c : trade.symbol) {
-    if (c == '\0') break;
+    if (c == '\0') {
+      break;
+    }
     os << c;
   }
   os << " | timestamp=" << trade.ts_ns;

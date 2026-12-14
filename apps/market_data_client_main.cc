@@ -77,7 +77,7 @@ int main(int argc, char* argv[]) {
   auto create_session = market_data::MarketDataSession::CreateMarketDataSession(
       csv_path, endpoint);
   if (!create_session) {
-    std::cerr << std::format("Error starting Order Entry session: {}",
+    std::cerr << std::format("Error starting Market Data session: {}",
                              create_session.error())
               << std::endl;
     return 1;
@@ -89,26 +89,6 @@ int main(int argc, char* argv[]) {
     std::cerr << "Replay failed: " << result.error() << '\n';
     return 1;
   }
-
-  // std::size_t num_items_to_process = 10;
-  // std::vector<slipstream::market_data::Quote> quotes(10);
-  // std::queue<slipstream::market_data::Quote> transport_queue;
-  //
-  // for (std::size_t i{0}; i < num_items_to_process * 3; i++) {
-  // std::cout << "Reading " << i << "th set of items" << std::endl;
-  // if (auto read_result = csv_wrapper.ReadQuotes(num_items_to_process,
-  // quotes);
-  //     !read_result.has_value()) {
-  //   std::cerr << "Failed to read more data from given CSV file" <<
-  //   std::endl; return 1;
-  // }
-  //
-  // // push quotes into tcp queue, this may look a lot different later
-  // for (const slipstream::market_data::Quote& quote : quotes) {
-  //   std::cout << "Pushing quote: " << quote << std::endl;
-  //   transport_queue.push(quote);
-  // }
-  // }
 
   return 0;
 }

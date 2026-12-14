@@ -87,12 +87,30 @@ struct MarketDataDecodeTestCase {
   MarketDataMessage expected;
 };
 
-// TODO: add test cases for this
-struct OrderEntryDecodeTestCase {
-  std::string name;
-  std::vector<std::byte> byte_buffer;
-  order_entry::OrderEntryMessage expected;
-};
+TEST(OrderEntryDecoder, DecodesRejectedNewOrderFromWireBytes) {
+  const auto bytes = HexBytes(
+      "32 00 0A 01 "                          // 50-byte NewOrder body.
+      "2A 00 00 00 00 00 00 00 "              // Order ID 42.
+      "53 59 4E 54 48 31 00 00 00 00 00 00 "  // SYNTH1.
+      "52 "                                   // Rejected assessment.
+      "D2 04 00 00 00 00 00 00 "              // Timestamp 1234.
+      "1C 00 00 00 00 00 00 00 "              // Trade ID 28.
+      "53 "                                   // Sell.
+      "19 00 00 00 "                          // Quantity 25.
+      "E8 03 00 00 00 00 00 00");             // Limit price 1000 ticks.
+  order_entry::OrderEntryMessage message;
+  ASSERT_TRUE(Decode(bytes, message));
+  ASSERT_TRUE(std::holds_alternative<NewOrder>(message));
+  const NewOrder expected{42,
+                          {'S', 'Y', 'N', 'T', 'H', '1'},
+                          order_entry::Status::Rejected,
+                          1234,
+                          28,
+                          order_entry::Side::Sell,
+                          25,
+                          1000};
+  ExpectEqual(std::get<NewOrder>(message), expected);
+}
 
 class DecoderTest : public ::testing::TestWithParam<MarketDataDecodeTestCase> {
 };
@@ -142,7 +160,7 @@ INSTANTIATE_TEST_SUITE_P(
                 "37 15 00 00 00 00 00 00 "              // Timestamp: 5431.
                 "0A 00 00 00 "                          // Quantity: 10.
                 "64 00 00 00 00 00 00 00 "              // Price: 100.
-                "42 "                                   // Aggressor: A.
+                "42 "                                   // Aggressor: B.
                 "78 4D 00 00 00 00 00 00"),             // ID: 19832.
             .expected = Trade{.symbol = {'G', 'O', 'O', 'G'},
                               .ts_ns = 5431,

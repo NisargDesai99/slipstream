@@ -167,7 +167,7 @@ INSTANTIATE_TEST_SUITE_P(
                     std::byte{0x00},
                     std::byte{0x00},
 
-                    // Aggressor: 'A'.
+                    // Aggressor: 'B'.
                     std::byte{0x42},
 
                     // ID: 19832.

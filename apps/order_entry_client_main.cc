@@ -88,25 +88,5 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  // std::size_t num_items_to_process = 10;
-  // std::vector<slipstream::market_data::Trade> trades(10);
-  // std::queue<slipstream::market_data::Trade> transport_queue;
-  //
-  // for (std::size_t i{0}; i < num_items_to_process * 3; i++) {
-  //   std::cout << "Reading " << i << "th set of items" << std::endl;
-  //   if (auto read_result =
-  //           csv_wrapper->ReadTrades(num_items_to_process, trades);
-  //       !read_result.has_value()) {
-  //     std::cerr << "Failed to read more data from given CSV file" <<
-  //     std::endl; return 1;
-  //   }
-  //
-  //   // push quotes into tcp queue, this may look a lot different later
-  //   for (const slipstream::market_data::Trade& trade : trades) {
-  //     std::cout << "Pushing trade: " << trade << std::endl;
-  //     transport_queue.push(trade);
-  //   }
-  // }
-
   return 0;
 }

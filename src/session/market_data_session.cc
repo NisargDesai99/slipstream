@@ -5,7 +5,7 @@
 
 #include <chrono>
 #include <format>
-#include <iostream>
+#include <stdexcept>
 #include <utility>
 
 namespace market_data {
@@ -24,8 +24,6 @@ MarketDataSession::CreateMarketDataSession(
   auto csv_result =
       slipstream::replay::CsvWrapper::CreateCsvWrapper(csv_path, timestamp_ns);
   if (!csv_result) {
-    std::cerr << "Error setting up the CSV parser: " << csv_result.error()
-              << std::endl;
     return std::unexpected(
         std::format("Error setting up the CSV parser: {}", csv_result.error()));
   }
@@ -33,7 +31,7 @@ MarketDataSession::CreateMarketDataSession(
   auto connect_result = transport::TcpConnection::Connect(market_data_endpoint);
   if (!connect_result) {
     return std::unexpected(std::format(
-        "Error setting up the TCP connection to slipstream server: {}\n",
+        "Error setting up the TCP connection to slipstream server: {}",
         connect_result.error().message()));
   }
 
@@ -45,7 +43,9 @@ std::expected<void, std::string> MarketDataSession::Run() {
   try {
     slipstream::session::SendReplay(csv_, connection_, transport_queue_, [&] {
       auto result = csv_.ReadQuotes(kCsvBatchSize, transport_queue_);
-      if (!result) throw std::runtime_error(result.error());
+      if (!result) {
+        throw std::runtime_error(result.error());
+      }
     });
     return {};
   } catch (const std::exception& error) {

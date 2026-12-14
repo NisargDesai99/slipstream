@@ -7,6 +7,15 @@
 #include <cstdint>
 
 namespace synchronization {
+// Lower bound: every subsequent feed event has ts_ns >= next_ts_ns.
+// UINT64_MAX means this replay leg has no more rows (reserved timestamp).
+struct Progress {
+  slipstream::TimestampNs next_ts_ns;
+  static constexpr auto kMessageType =
+      slipstream::frame::MessageType::ReplayProgress;
+  static constexpr std::uint16_t kBodySize = 8;
+};
+
 struct Ready {
   slipstream::TimestampNs
       first_csv_ts_ns;  // First row across all symbols and types.

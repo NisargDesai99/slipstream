@@ -1,8 +1,8 @@
 #ifndef SLIPSTREAM_WIRE_DECODER_H
 #define SLIPSTREAM_WIRE_DECODER_H
 
-#include <slipstream/market_data.h>
 #include <session/sync_control.h>
+#include <slipstream/market_data.h>
 #include <slipstream/order_entry.h>
 
 #include <cstddef>
@@ -12,8 +12,6 @@
 
 namespace slipstream::decoder {
 
-enum class Error {};
-
 enum class DecodeError {
   InvalidMessageType,
   UnexpectedEnd,
@@ -21,7 +19,6 @@ enum class DecodeError {
   InvalidFrameHeader,
   InvalidBody,
   InvalidBodySize,
-  NotImplemented,
   UnsupportedVersion,
 };
 
@@ -39,8 +36,6 @@ constexpr std::string_view to_string(DecodeError error) noexcept {
       return "InvalidBody";
     case DecodeError::InvalidBodySize:
       return "InvalidBodySize";
-    case DecodeError::NotImplemented:
-      return "NotImplemented";
     case DecodeError::UnsupportedVersion:
       return "UnsupportedVersion";
     default:
@@ -75,15 +70,17 @@ std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     order_entry::OrderEntryMessage& order_entry_message);
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, synchronization::Ready& message);
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::Ready& message);
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, synchronization::Start& message);
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::Start& message);
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, synchronization::StartAck& message);
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::StartAck& message);
 
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::Progress& message);
 }  // namespace slipstream::decoder
 
 #endif  // SLIPSTREAM_WIRE_DECODER_H

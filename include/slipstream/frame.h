@@ -16,6 +16,7 @@ enum class MessageType : uint8_t {
   ReplayReady = 20,
   ReplayStart = 21,
   ReplayStartAck = 22,
+  ReplayProgress = 23,
 };
 
 inline constexpr std::size_t kFrameHeaderSize = 4;

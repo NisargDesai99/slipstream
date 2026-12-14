@@ -2,25 +2,20 @@
 #include <slipstream/frame.h>
 #include <slipstream/types.h>
 
+#include <bit>
 #include <concepts>
 #include <cstddef>
 #include <cstring>
 #include <expected>
 #include <span>
+#include <type_traits>
+#include <utility>
 
 #include "slipstream/market_data.h"
 
 namespace slipstream::decoder {
 
 namespace {
-
-// TODO: see if this will be useful later
-class ByteReader {
- public:
- private:
-  std::span<const std::byte> bytes_;
-  std::size_t offset_{0};
-};
 
 template <std::integral Integer>
   requires(!std::same_as<std::remove_cv_t<Integer>, bool>)
@@ -37,11 +32,7 @@ std::expected<Integer, DecodeError> ReadLittleEndian(
     bits |= byte << (i * 8);
   }
 
-  if constexpr (std::is_integral_v<Integer>) {
-    return std::bit_cast<Integer>(bits);
-  } else {
-    return bits;
-  }
+  return std::bit_cast<Integer>(bits);
 }
 
 // To be used for chars
@@ -348,19 +339,6 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
     return std::unexpected(DecodeError::InvalidBody);
   }
 
-  if (*body_len != frame::kNewOrderBodySize) {
-    return std::unexpected(DecodeError::InvalidBodySize);
-  }
-
-  if (*message_type !=
-      static_cast<std::uint8_t>(order_entry::NewOrder::kMessageType)) {
-    return std::unexpected(DecodeError::InvalidMessageType);
-  }
-
-  if (*version != frame::kVersion) {
-    return std::unexpected(DecodeError::UnsupportedVersion);
-  }
-
   const order_entry::Status status =
       static_cast<order_entry::Status>(status_expected->front());
   const order_entry::Side side =
@@ -387,23 +365,9 @@ std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
 }
 
 namespace {
-template <typename Message>
+template <typename Message, typename Variant>
 std::expected<bool, DecodeError> DecodeAs(
-    const std::span<const std::byte>& bytes,
-    market_data::MarketDataMessage& message_out) {
-  Message decoded_message{};
-  auto result = Decode(bytes, decoded_message);
-  if (!result) {
-    return std::unexpected(result.error());
-  }
-  message_out = std::move(decoded_message);
-  return result;
-}
-
-template <typename Message>
-std::expected<bool, DecodeError> DecodeAs(
-    const std::span<const std::byte>& bytes,
-    order_entry::OrderEntryMessage& message_out) {
+    const std::span<const std::byte>& bytes, Variant& message_out) {
   Message decoded_message{};
   auto result = Decode(bytes, decoded_message);
   if (!result) {
@@ -415,7 +379,6 @@ std::expected<bool, DecodeError> DecodeAs(
 
 }  // namespace
 
-// TODO: consolidate duplication (for MarketDataMessage and OrderEntryMessage)?
 std::expected<bool, DecodeError> Decode(
     const std::span<const std::byte>& bytes,
     market_data::MarketDataMessage& message_out) {
@@ -437,7 +400,6 @@ std::expected<bool, DecodeError> Decode(
     default:
       return std::unexpected(DecodeError::InvalidMessageType);
   }
-  return std::unexpected(DecodeError::InvalidMessageType);
 }
 
 std::expected<bool, DecodeError> Decode(
@@ -458,8 +420,8 @@ std::expected<bool, DecodeError> Decode(
   }
 }
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, synchronization::Ready& message) {
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::Ready& message) {
   constexpr auto body_size = synchronization::Ready::kBodySize;
   if (bytes.size() != frame::kFrameHeaderSize + body_size) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
@@ -475,7 +437,8 @@ std::expected<bool, DecodeError> Decode(
   if (header.body_len != body_size) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
-  if (header.message_type != static_cast<std::uint8_t>(synchronization::Ready::kMessageType)) {
+  if (header.message_type !=
+      static_cast<std::uint8_t>(synchronization::Ready::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
   const auto first_csv_ts_ns = ReadLittleEndian<std::uint64_t>(bytes, offset);
@@ -487,8 +450,8 @@ std::expected<bool, DecodeError> Decode(
   return true;
 }
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, synchronization::Start& message) {
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::Start& message) {
   constexpr auto body_size = synchronization::Start::kBodySize;
   if (bytes.size() != frame::kFrameHeaderSize + body_size) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
@@ -504,7 +467,8 @@ std::expected<bool, DecodeError> Decode(
   if (header.body_len != body_size) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
-  if (header.message_type != static_cast<std::uint8_t>(synchronization::Start::kMessageType)) {
+  if (header.message_type !=
+      static_cast<std::uint8_t>(synchronization::Start::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
   const auto run_id = ReadLittleEndian<std::uint64_t>(bytes, offset);
@@ -517,8 +481,8 @@ std::expected<bool, DecodeError> Decode(
   return true;
 }
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, synchronization::StartAck& message) {
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::StartAck& message) {
   constexpr auto body_size = synchronization::StartAck::kBodySize;
   if (bytes.size() != frame::kFrameHeaderSize + body_size) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
@@ -534,7 +498,8 @@ std::expected<bool, DecodeError> Decode(
   if (header.body_len != body_size) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
-  if (header.message_type != static_cast<std::uint8_t>(synchronization::StartAck::kMessageType)) {
+  if (header.message_type !=
+      static_cast<std::uint8_t>(synchronization::StartAck::kMessageType)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
   const auto run_id = ReadLittleEndian<std::uint64_t>(bytes, offset);
@@ -545,8 +510,8 @@ std::expected<bool, DecodeError> Decode(
   return true;
 }
 
-std::expected<bool, DecodeError> Decode(
-    const std::span<const std::byte>& bytes, order_entry::ExecReport& message) {
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        order_entry::ExecReport& message) {
   constexpr auto body_size = frame::kExecReportBodySize;
   if (bytes.size() != frame::kFrameHeaderSize + body_size) {
     return std::unexpected(DecodeError::UnexpectedMessageSize);
@@ -562,7 +527,8 @@ std::expected<bool, DecodeError> Decode(
   if (header.body_len != body_size) {
     return std::unexpected(DecodeError::InvalidBodySize);
   }
-  if (header.message_type != static_cast<std::uint8_t>(frame::MessageType::ExecReport)) {
+  if (header.message_type !=
+      static_cast<std::uint8_t>(frame::MessageType::ExecReport)) {
     return std::unexpected(DecodeError::InvalidMessageType);
   }
   const auto client_order_id = ReadLittleEndian<std::uint64_t>(bytes, offset);
@@ -571,11 +537,41 @@ std::expected<bool, DecodeError> Decode(
   const auto filled_qty = ReadLittleEndian<std::uint32_t>(bytes, offset);
   const auto avg_px = ReadLittleEndian<std::int64_t>(bytes, offset);
   const auto reason_code = ReadLittleEndian<std::uint8_t>(bytes, offset);
-  if (!client_order_id || !ts_ns || !status || !filled_qty || !avg_px || !reason_code) {
+  if (!client_order_id || !ts_ns || !status || !filled_qty || !avg_px ||
+      !reason_code) {
     return std::unexpected(DecodeError::InvalidBody);
   }
-  message = {*client_order_id, *ts_ns, *status, *filled_qty, *avg_px, *reason_code};
+  message = {*client_order_id, *ts_ns,  *status,
+             *filled_qty,      *avg_px, *reason_code};
   return true;
 }
 
+std::expected<bool, DecodeError> Decode(const std::span<const std::byte>& bytes,
+                                        synchronization::Progress& message) {
+  if (bytes.size() !=
+      frame::kFrameHeaderSize + synchronization::Progress::kBodySize) {
+    return std::unexpected(DecodeError::UnexpectedMessageSize);
+  }
+  std::size_t offset = 0;
+  frame::FrameHeader header{};
+  if (!DecodeFrameHeader(bytes, offset, header)) {
+    return std::unexpected(DecodeError::InvalidFrameHeader);
+  }
+  if (header.version != frame::kVersion) {
+    return std::unexpected(DecodeError::UnsupportedVersion);
+  }
+  if (header.body_len != synchronization::Progress::kBodySize) {
+    return std::unexpected(DecodeError::InvalidBodySize);
+  }
+  if (header.message_type !=
+      static_cast<std::uint8_t>(synchronization::Progress::kMessageType)) {
+    return std::unexpected(DecodeError::InvalidMessageType);
+  }
+  const auto next = ReadLittleEndian<std::uint64_t>(bytes, offset);
+  if (!next) {
+    return std::unexpected(DecodeError::InvalidBody);
+  }
+  message = {*next};
+  return true;
+}
 }  // namespace slipstream::decoder

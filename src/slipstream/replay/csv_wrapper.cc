@@ -1,12 +1,14 @@
 #include <replay/csv_wrapper.h>
-#include <fstream>
-#include <array>
 #include <slipstream/market_data.h>
 #include <slipstream/types.h>
 
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <chrono>
 #include <expected>
 #include <format>
+#include <fstream>
 #include <limits>
 #include <queue>
 #include <string>
@@ -63,17 +65,23 @@ std::expected<TimestampNs, std::string> ParseTimestamp(
 
 std::expected<Price, std::string> ParsePrice(std::string_view text,
                                              std::string_view column) {
-  std::string invalid = "Found invalid or malformed string\n";
-  std::string out_of_range = std::format("{} price is out of range\n", text);
+  const auto invalid = [&] {
+    return std::unexpected(std::format("Invalid {} value '{}'", column, text));
+  };
+  const auto out_of_range = [&] {
+    return std::unexpected(
+        std::format("{} value '{}' is out of range", column, text));
+  };
+
   if (text.empty() ||
       text.find_first_not_of("0123456789.") != std::string_view::npos) {
-    return std::unexpected(invalid);
+    return invalid();
   }
 
   const std::size_t decimal = text.find('.');
   std::string_view whole_str = text.substr(0, decimal);
   if (whole_str.empty()) {
-    return std::unexpected(invalid);
+    return invalid();
   }
 
   std::string_view fraction_str;
@@ -83,7 +91,7 @@ std::expected<Price, std::string> ParsePrice(std::string_view text,
 
     if (fraction_str.empty() || fraction_str.size() > 4 ||
         fraction_str.find('.') != std::string_view::npos) {
-      return std::unexpected(invalid);
+      return invalid();
     }
 
     const char* first = fraction_str.data();
@@ -91,7 +99,7 @@ std::expected<Price, std::string> ParsePrice(std::string_view text,
     const auto [ptr, error] = std::from_chars(first, last, fraction);
 
     if (error != std::errc{} || ptr != last) {
-      return std::unexpected(invalid);
+      return invalid();
     }
   }
   static_assert(kPriceScale == 10'000);
@@ -105,15 +113,15 @@ std::expected<Price, std::string> ParsePrice(std::string_view text,
   const auto [ptr, error] = std::from_chars(first, last, whole);
 
   if (error == std::errc::result_out_of_range) {
-    return std::unexpected(out_of_range);
+    return out_of_range();
   }
   if (error != std::errc{} || ptr != last) {
-    return std::unexpected(invalid);
+    return invalid();
   }
 
   constexpr Price max_price = std::numeric_limits<Price>::max();
   if (whole > (max_price - fraction) / kPriceScale) {
-    return std::unexpected(out_of_range);
+    return out_of_range();
   }
 
   return whole * kPriceScale + fraction;
@@ -137,12 +145,19 @@ std::expected<CsvWrapper, std::string> CsvWrapper::CreateCsvWrapper(
     // Inspect the first row before either client filters by type or symbol.
     csv::CSVReader probe{path, format};
     csv::CSVRow first;
-    if (!probe.read_row(first)) return std::unexpected("CSV contains no data rows");
-    auto timestamp = ParseTimestamp(first["Timestamp"].get_sv(), session_midnight_time_ns);
-    if (!timestamp) return std::unexpected(timestamp.error());
+    if (!probe.read_row(first)) {
+      return std::unexpected("CSV contains no data rows");
+    }
+    auto timestamp =
+        ParseTimestamp(first["Timestamp"].get_sv(), session_midnight_time_ns);
+    if (!timestamp) {
+      return std::unexpected(timestamp.error());
+    }
 
     std::ifstream input{std::string{path}, std::ios::binary};
-    if (!input) return std::unexpected("Cannot open CSV for dataset identification");
+    if (!input) {
+      return std::unexpected("Cannot open CSV for dataset identification");
+    }
     std::uint64_t hash = 14695981039346656037ULL;
     std::array<char, 8192> buffer{};
     while (input.read(buffer.data(), buffer.size()) || input.gcount() > 0) {
@@ -151,13 +166,17 @@ std::expected<CsvWrapper, std::string> CsvWrapper::CreateCsvWrapper(
         hash *= 1099511628211ULL;
       }
     }
-    if (input.bad()) return std::unexpected("Failed to read CSV for dataset identification");
-    CsvWrapper result{path, csv::CSVReader{path, format}, session_midnight_time_ns};
+    if (input.bad()) {
+      return std::unexpected("Failed to read CSV for dataset identification");
+    }
+    CsvWrapper result{path, csv::CSVReader{path, format},
+                      session_midnight_time_ns};
     result.first_timestamp_ns_ = *timestamp;
     result.dataset_hash_ = hash;
     return result;
   } catch (const std::exception& error) {
-    return std::unexpected(std::string{"Cannot prepare replay: "} + error.what());
+    return std::unexpected(std::string{"Cannot prepare replay: "} +
+                           error.what());
   }
 }
 
@@ -167,7 +186,6 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
   std::size_t quotes_pushed = 0;
   try {
     csv::CSVRow row;
-    // reader_->read_row() can throw
     while (quotes_pushed < num_quotes) {
       if (!reader_.read_row(row)) {
         exhausted_ = true;
@@ -179,15 +197,6 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
         continue;
       }
 
-      // TODO: useful to debug correctness of parsing
-      // std::cout << "symbol=" << row["Symbol"].get_sv()
-      //           << " | timestamp=" << row["Timestamp"].get_sv()
-      //           << " | bid_qty=" << row["BidQty"].get_sv()
-      //           << " | bid_px=" << row["BidPrice"].get_sv()
-      //           << " | ask_qty=" << row["AskQty"].get_sv()
-      //           << " | ask_px=" << row["AskPrice"].get_sv() << '\n';
-
-      std::string tmp_px_str;
       const std::string_view symbol_sv = row["Symbol"].get_sv();
       if (symbol_sv.empty() || symbol_sv.size() > kSymbolSize) {
         return std::unexpected("Invalid or malformed symbol encountered.");
@@ -215,7 +224,7 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadQuotes(
 
       std::uint32_t ask_qty;
       if (!row["AskQty"].try_get(ask_qty)) {
-        return std::unexpected("Emtpy, invalid or malformed ask quantity");
+        return std::unexpected("Empty, invalid or malformed ask quantity");
       }
 
       std::expected<std::int64_t, std::string> ask_px =
@@ -242,7 +251,6 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
   std::size_t trades_pushed = 0;
   try {
     csv::CSVRow row;
-    // reader_->read_row() can throw
     while (trades_pushed < num_trades) {
       if (!reader_.read_row(row)) {
         exhausted_ = true;
@@ -254,15 +262,6 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
         continue;
       }
 
-      // TODO: useful to debug correctness of parsing
-      // std::cout << "symbol=" << row["Symbol"].get_sv()
-      //           << " | timestamp=" << row["Timestamp"].get_sv()
-      //           << " | bid_qty=" << row["BidQty"].get_sv()
-      //           << " | bid_px=" << row["BidPrice"].get_sv()
-      //           << " | ask_qty=" << row["AskQty"].get_sv()
-      //           << " | ask_px=" << row["AskPrice"].get_sv() << '\n';
-
-      std::string tmp_px_str;
       const std::string_view symbol_sv = row["Symbol"].get_sv();
       if (symbol_sv.empty() || symbol_sv.size() > kSymbolSize) {
         return std::unexpected("Invalid or malformed symbol encountered.");
@@ -279,7 +278,7 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
 
       Quantity qty;
       if (!row["Qty"].try_get(qty)) {
-        return std::unexpected("Empty, invalid or malformed bid quantity");
+        return std::unexpected("Empty, invalid or malformed trade quantity");
       }
 
       std::expected<Price, std::string> px =
@@ -303,9 +302,13 @@ std::expected<std::size_t, std::string> CsvWrapper::ReadTrades(
             aggressor_sv));
       }
 
-      // TODO: generate trade ID from order entry client, use some default for
-      // now
-      std::int64_t id = 100;
+      if (trade_sequence_ == std::numeric_limits<std::int64_t>::max()) {
+        return std::unexpected("Trade ID sequence exhausted");
+      }
+      std::int64_t id = ++trade_sequence_;
+      if (reader_.index_of("ID") >= 0 && !row["ID"].try_get(id)) {
+        return std::unexpected("Invalid CSV trade ID");
+      }
 
       market_data::Trade trade{symbol, *ts_ns, qty, *px, aggressor, id};
       out.push(trade);

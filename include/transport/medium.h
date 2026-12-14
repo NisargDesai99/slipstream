@@ -4,6 +4,7 @@
 #include <cctype>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace transport {
 
@@ -40,9 +41,8 @@ inline Medium ParseTransportMedium(const std::string& transport_medium) {
   if (normalized == "udp-multicast") {
     return Medium::UDPMulticast;
   }
-  throw std::invalid_argument(
-      "Invalid transport medium '" + transport_medium +
-      "' provided: expected tcp, grpc, or udp-multicast");
+  throw std::invalid_argument("Invalid transport medium '" + transport_medium +
+                              "' provided: expected tcp");
 }
 
 }  // namespace transport
