@@ -11,23 +11,19 @@ add_executable(order_entry_client
 )
 
 target_link_libraries(slipstream
-        PRIVATE Slipstream::codec
-        Slipstream::session
-        Slipstream::analytics
-        Slipstream::matching_engine
+        PRIVATE
+        Slipstream::server_session
         cxxopts::cxxopts
 )
 
 target_link_libraries(market_data_client
         PRIVATE
-        Slipstream::codec
         Slipstream::session
         cxxopts::cxxopts
 )
 
 target_link_libraries(order_entry_client
         PRIVATE
-        Slipstream::codec
         Slipstream::session
         cxxopts::cxxopts
 )

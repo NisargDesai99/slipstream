@@ -25,3 +25,8 @@ target_link_libraries(slipstream_session
         Slipstream::transport
         Threads::Threads
 )
+
+add_library(slipstream_server_session slipstream_session.cc)
+add_library(Slipstream::server_session ALIAS slipstream_server_session)
+target_link_libraries(slipstream_server_session
+        PUBLIC Slipstream::session Slipstream::matching_engine)

@@ -23,7 +23,7 @@ enum class Side : char {
 struct NewOrder {
   std::uint64_t client_order_id;
   Symbol symbol;
-  Status status;
+  Status status;  // Strategy assessment; R does not prevent simulated fills.
   TimestampNs ts_ns;
   std::int64_t trade_id;
   Side side;
@@ -36,9 +36,11 @@ struct NewOrder {
 struct ExecReport {
   std::uint64_t client_order_id;
   TimestampNs ts_ns;
-  std::uint8_t status;
+  std::uint8_t status;  // 0=ACK, 1=FILL, 2=PARTIAL, 3=invalid-input REJECT.
   Quantity filled_qty;
   Price avg_px;
+  // ACK carries the assessment reason; fills use zero. 1=invalid/duplicate,
+  // 2=band/liquidity, 3=quantity, 4=participation, 5=missing arrival benchmark.
   std::uint8_t reason_code;
 };
 

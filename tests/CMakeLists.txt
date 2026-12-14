@@ -10,7 +10,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_subdirectory(wire)
 
-add_executable(slipstream_matching_tests matching_engine_test.cc)
+add_executable(slipstream_matching_tests matching_engine_test.cc execution_test.cc)
 target_link_libraries(slipstream_matching_tests
         PRIVATE
         Slipstream::matching_engine
