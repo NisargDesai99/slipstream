@@ -4,6 +4,7 @@ add_subdirectory(replay)
 
 add_library(slipstream_matching_engine
         matching_engine.cc
+        execution_thresholds.cc
         ${PROJECT_SOURCE_DIR}/include/slipstream/analytics/matching_engine.h
 )
 
